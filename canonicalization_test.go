@@ -72,3 +72,73 @@ func TestC14N11ProcessElementInheritsAncestorNamespaces(t *testing.T) {
 		})
 	}
 }
+
+func TestC14N10KeepsOwnDeclarationsOverAncestors(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "own default namespace, prefix and xml:lang win",
+			input: `<root xmlns="urn:outer" xmlns:p="urn:p-outer" xml:lang="en"><a xmlns="urn:inner" xmlns:p="urn:p-inner" Id="x" xml:lang="fr"><p:b/></a></root>`,
+			want:  `<a xmlns="urn:inner" xmlns:p="urn:p-inner" Id="x" xml:lang="fr"><p:b></p:b></a>`,
+		},
+		{
+			name:  "inherits absent namespaces and xml attributes",
+			input: `<root xmlns="urn:outer" xmlns:p="urn:p-outer" xml:lang="en" xml:space="preserve"><a Id="x"><p:b/></a></root>`,
+			want:  `<a xmlns="urn:outer" xmlns:p="urn:p-outer" Id="x" xml:lang="en" xml:space="preserve"><p:b></p:b></a>`,
+		},
+		{
+			name:  "nearest ancestor xml attribute wins",
+			input: `<root xml:lang="en"><mid xml:lang="de"><a Id="x"/></mid></root>`,
+			want:  `<a Id="x" xml:lang="de"></a>`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := etree.NewDocument()
+			if err := doc.ReadFromString(tc.input); err != nil {
+				t.Fatal(err)
+			}
+			el := doc.FindElement("//[@Id='x']")
+			if el == nil {
+				t.Fatal("missing element with Id x")
+			}
+			before, err := doc.WriteToString()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := CanonicalizationAlgorithms[dsig.CanonicalXML10RecAlgorithmId.String()].ProcessElement(el, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("ProcessElement got %q, want %q", got, tc.want)
+			}
+
+			ref := etree.NewElement("Reference")
+			ref.CreateElement("DigestMethod").CreateAttr("Algorithm", "http://www.w3.org/2001/04/xmlenc#sha256")
+			digest, err := calculateHashFromElement(ref, el)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantDigest, err := calculateHashFromString(ref, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if digest != wantDigest {
+				t.Fatalf("calculateHashFromElement got %s, want %s", digest, wantDigest)
+			}
+
+			after, err := doc.WriteToString()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after != before {
+				t.Fatalf("input document was modified: %q", after)
+			}
+		})
+	}
+}

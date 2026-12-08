@@ -578,7 +578,7 @@ func calculateHashFromElement(reference *etree.Element, element *etree.Element) 
 	// The element is still in its original context, so the canonicalizer
 	// can properly resolve inherited namespace declarations.
 	canon := dsig.MakeC14N10RecCanonicalizer()
-	elementBytes, err := canon.Canonicalize(element)
+	elementBytes, err := canon.Canonicalize(withInheritedContext(element))
 	if err != nil {
 		return "", fmt.Errorf("signedxml: canonicalization failed: %w", err)
 	}

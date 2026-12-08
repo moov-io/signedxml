@@ -44,7 +44,7 @@ func (c *c14N10RecCanonicalizer) processElement(inputXML *etree.Element, transfo
 		canon = dsig.MakeC14N10RecCanonicalizer()
 	}
 
-	out, err := canon.Canonicalize(inputXML)
+	out, err := canon.Canonicalize(withInheritedContext(inputXML))
 	if err != nil {
 		return "", err
 	}
@@ -110,6 +110,24 @@ func withAncestorNamespaces(el *etree.Element) *etree.Element {
 		}
 		if out.SelectAttr(key) == nil {
 			out.CreateAttr(key, uri)
+		}
+	}
+	return out
+}
+
+func withInheritedContext(el *etree.Element) *etree.Element {
+	if el.Parent() == nil {
+		return el
+	}
+	out := withAncestorNamespaces(el)
+	if out == el {
+		out = el.Copy()
+	}
+	for current := el.Parent(); current != nil; current = current.Parent() {
+		for _, attr := range current.Attr {
+			if attr.Space == "xml" && out.SelectAttr("xml:"+attr.Key) == nil {
+				out.CreateAttr("xml:"+attr.Key, attr.Value)
+			}
 		}
 	}
 	return out
