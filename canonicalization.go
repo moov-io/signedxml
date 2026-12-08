@@ -90,9 +90,27 @@ func (c *c14N11Canonicalizer) processElement(inputXML *etree.Element, transformX
 		canon = dsig.MakeC14N11Canonicalizer()
 	}
 
-	out, err := canon.Canonicalize(inputXML)
+	out, err := canon.Canonicalize(withAncestorNamespaces(inputXML))
 	if err != nil {
 		return "", err
 	}
 	return string(out), nil
+}
+
+func withAncestorNamespaces(el *etree.Element) *etree.Element {
+	namespaces := collectAncestorNamespaces(el)
+	if len(namespaces) == 0 {
+		return el
+	}
+	out := el.Copy()
+	for prefix, uri := range namespaces {
+		key := "xmlns"
+		if prefix != "" {
+			key += ":" + prefix
+		}
+		if out.SelectAttr(key) == nil {
+			out.CreateAttr(key, uri)
+		}
+	}
+	return out
 }

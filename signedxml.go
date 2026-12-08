@@ -285,6 +285,66 @@ func cloneIfSame(orig, doc *etree.Document) *etree.Document {
 	return doc
 }
 
+func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Document, error) {
+	doc := s.xml
+	if referenceRequiresDocumentCopy(ref) {
+		doc = s.xml.Copy()
+	}
+
+	var transforms []*etree.Element
+	if t := ref.SelectElement("Transforms"); t != nil {
+		transforms = t.SelectElements("Transform")
+	}
+
+	var canonTransform *etree.Element
+	for _, transform := range transforms {
+		if strings.Contains(transform.SelectAttrValue("Algorithm", ""), "c14n") {
+			if canonTransform == nil {
+				canonTransform = transform
+			}
+			continue
+		}
+		var err error
+		doc, err = processTransform(transform, doc, ALL_TRANSFORMS)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+
+	refElement, err := s.findReferencedElement(ref, doc)
+	if err != nil {
+		return "", nil, err
+	}
+
+	if canonTransform == nil {
+		digest, err := calculateHashFromElement(ref, refElement)
+		return digest, doc, err
+	}
+
+	transformAlgoURI := canonTransform.SelectAttrValue("Algorithm", "")
+	canonAlgo, ok := CanonicalizationAlgorithms[transformAlgoURI]
+	if !ok {
+		return "", nil, fmt.Errorf("signedxml: unsupported c14n algorithm: %s", transformAlgoURI)
+	}
+
+	var transformContent string
+	if canonTransform.ChildElements() != nil {
+		tDoc := etree.NewDocument()
+		tDoc.SetRoot(canonTransform.Copy())
+		transformContent, err = tDoc.WriteToString()
+		if err != nil {
+			return "", nil, err
+		}
+	}
+
+	canonicalXML, err := canonAlgo.ProcessElement(refElement, transformContent)
+	if err != nil {
+		return "", nil, err
+	}
+	digest, err := calculateHashFromString(ref, canonicalXML)
+	return digest, doc, err
+}
+
 func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etree.Document) (outputDoc *etree.Document, err error) {
 	uri := reference.SelectAttrValue("URI", "")
 	uri = strings.Replace(uri, "#", "", 1)
@@ -459,29 +519,6 @@ func getDigestAlgorithm(reference *etree.Element) (crypto.Hash, error) {
 		return 0, err
 	}
 	return digestAlgo, nil
-}
-
-func calculateHash(reference *etree.Element, doc *etree.Document) (string, error) {
-	digestAlgo, err := getDigestAlgorithm(reference)
-	if err != nil {
-		return "", err
-	}
-
-	// Use proper C14N canonicalization for the digest calculation.
-	// This is essential for XAdES signatures and any case where the referenced
-	// XML needs proper namespace handling.
-	canon := dsig.MakeC14N10RecCanonicalizer()
-	docBytes, err := canon.Canonicalize(doc.Root())
-	if err != nil {
-		return "", fmt.Errorf("signedxml: canonicalization failed: %w", err)
-	}
-
-	h := digestAlgo.New()
-	h.Write(docBytes)
-	d := h.Sum(nil)
-	calculatedValue := base64.StdEncoding.EncodeToString(d)
-
-	return calculatedValue, nil
 }
 
 // calculateHashFromString calculates the digest of an already-canonicalized XML string.
