@@ -1,6 +1,8 @@
 package signedxml
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/beevik/etree"
@@ -138,6 +140,40 @@ func TestC14N10KeepsOwnDeclarationsOverAncestors(t *testing.T) {
 			}
 			if after != before {
 				t.Fatalf("input document was modified: %q", after)
+			}
+		})
+	}
+}
+
+func TestInclusiveC14NAncestorNamespaceLimit(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString(`<root`)
+	for i := 0; i <= maxInScopeNamespaces; i++ {
+		fmt.Fprintf(&sb, ` xmlns:p%d="urn:%d"`, i, i)
+	}
+	sb.WriteString(`><a Id="x"/></root>`)
+
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(sb.String()); err != nil {
+		t.Fatal(err)
+	}
+	el := doc.FindElement("//a")
+	if el == nil {
+		t.Fatal("missing a")
+	}
+
+	algos := []string{
+		dsig.CanonicalXML10RecAlgorithmId.String(),
+		dsig.CanonicalXML11AlgorithmId.String(),
+	}
+	for _, algo := range algos {
+		t.Run(algo, func(t *testing.T) {
+			_, err := CanonicalizationAlgorithms[algo].ProcessElement(el, "")
+			if err == nil {
+				t.Fatal("expected error when exceeding in-scope namespace limit")
+			}
+			if !strings.Contains(err.Error(), "in-scope namespaces") {
+				t.Fatalf("unexpected error: %v", err)
 			}
 		})
 	}

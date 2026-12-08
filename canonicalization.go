@@ -1,6 +1,8 @@
 package signedxml
 
 import (
+	"fmt"
+
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
 )
@@ -44,7 +46,11 @@ func (c *c14N10RecCanonicalizer) processElement(inputXML *etree.Element, transfo
 		canon = dsig.MakeC14N10RecCanonicalizer()
 	}
 
-	out, err := canon.Canonicalize(withInheritedContext(inputXML))
+	el, err := withInheritedContext(inputXML)
+	if err != nil {
+		return "", err
+	}
+	out, err := canon.Canonicalize(el)
 	if err != nil {
 		return "", err
 	}
@@ -90,17 +96,24 @@ func (c *c14N11Canonicalizer) processElement(inputXML *etree.Element, transformX
 		canon = dsig.MakeC14N11Canonicalizer()
 	}
 
-	out, err := canon.Canonicalize(withAncestorNamespaces(inputXML))
+	el, err := withAncestorNamespaces(inputXML)
+	if err != nil {
+		return "", err
+	}
+	out, err := canon.Canonicalize(el)
 	if err != nil {
 		return "", err
 	}
 	return string(out), nil
 }
 
-func withAncestorNamespaces(el *etree.Element) *etree.Element {
+func withAncestorNamespaces(el *etree.Element) (*etree.Element, error) {
 	namespaces := collectAncestorNamespaces(el)
+	if len(namespaces) > maxInScopeNamespaces {
+		return nil, fmt.Errorf("signedxml: inclusive canonicalization exceeded %d in-scope namespaces", maxInScopeNamespaces)
+	}
 	if len(namespaces) == 0 {
-		return el
+		return el, nil
 	}
 	out := el.Copy()
 	for prefix, uri := range namespaces {
@@ -112,14 +125,17 @@ func withAncestorNamespaces(el *etree.Element) *etree.Element {
 			out.CreateAttr(key, uri)
 		}
 	}
-	return out
+	return out, nil
 }
 
-func withInheritedContext(el *etree.Element) *etree.Element {
+func withInheritedContext(el *etree.Element) (*etree.Element, error) {
 	if el.Parent() == nil {
-		return el
+		return el, nil
 	}
-	out := withAncestorNamespaces(el)
+	out, err := withAncestorNamespaces(el)
+	if err != nil {
+		return nil, err
+	}
 	if out == el {
 		out = el.Copy()
 	}
@@ -130,5 +146,5 @@ func withInheritedContext(el *etree.Element) *etree.Element {
 			}
 		}
 	}
-	return out
+	return out, nil
 }

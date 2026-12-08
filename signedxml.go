@@ -299,9 +299,10 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 	var canonTransform *etree.Element
 	for _, transform := range transforms {
 		if strings.Contains(transform.SelectAttrValue("Algorithm", ""), "c14n") {
-			if canonTransform == nil {
-				canonTransform = transform
+			if canonTransform != nil {
+				return "", nil, fmt.Errorf("signedxml: multiple canonicalization transforms are not supported")
 			}
+			canonTransform = transform
 			continue
 		}
 		var err error
@@ -358,8 +359,15 @@ func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etr
 		return nil, errors.New("signedxml: unable to find refereced xml")
 	}
 
+	el, err := withInheritedContext(e)
+	if err != nil {
+		return nil, err
+	}
+	if el == e {
+		el = e.Copy()
+	}
 	outputDoc = etree.NewDocument()
-	outputDoc.SetRoot(e.Copy())
+	outputDoc.SetRoot(el)
 	return outputDoc, nil
 }
 
@@ -569,26 +577,13 @@ func calculateHashRaw(reference *etree.Element, doc *etree.Document) (string, er
 // in its original document context. This preserves the element's namespace context
 // which is essential for proper C14N canonicalization with inherited namespaces.
 func calculateHashFromElement(reference *etree.Element, element *etree.Element) (string, error) {
-	digestAlgo, err := getDigestAlgorithm(reference)
-	if err != nil {
-		return "", err
-	}
-
-	// Use proper C14N canonicalization for the digest calculation.
-	// The element is still in its original context, so the canonicalizer
-	// can properly resolve inherited namespace declarations.
-	canon := dsig.MakeC14N10RecCanonicalizer()
-	elementBytes, err := canon.Canonicalize(withInheritedContext(element))
+	// Inclusive C14N 1.0 via ProcessElement, which copies ancestor xmlns*
+	// and xml:* onto a parentless element without replacing local ones.
+	canonicalXML, err := CanonicalizationAlgorithms[dsig.CanonicalXML10RecAlgorithmId.String()].ProcessElement(element, "")
 	if err != nil {
 		return "", fmt.Errorf("signedxml: canonicalization failed: %w", err)
 	}
-
-	h := digestAlgo.New()
-	h.Write(elementBytes)
-	d := h.Sum(nil)
-	calculatedValue := base64.StdEncoding.EncodeToString(d)
-
-	return calculatedValue, nil
+	return calculateHashFromString(reference, canonicalXML)
 }
 
 // removeXMLDeclaration searches for and removes the XML declaration processing instruction.

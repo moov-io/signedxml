@@ -94,6 +94,22 @@ func TestValidateReferencesNoTransformHash(t *testing.T) {
 	}
 }
 
+func TestDigestReferenceRejectsMultipleC14NTransforms(t *testing.T) {
+	ref := `<Reference URI="#r"><Transforms>` +
+		`<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform>` +
+		`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></Transform>` +
+		`</Transforms>` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>`
+	err := validateEnvelope(t, envelopeWithReferences(ref))
+	if err == nil {
+		t.Fatal("expected error for multiple c14n transforms")
+	}
+	if !strings.Contains(err.Error(), "multiple canonicalization transforms") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func TestSignRejectsTooManyReferences(t *testing.T) {
 	var b strings.Builder
 	for i := 0; i < maxReferences+1; i++ {
