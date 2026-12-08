@@ -117,12 +117,17 @@ func withAncestorNamespaces(el *etree.Element) (*etree.Element, error) {
 	}
 	out := el.Copy()
 	for prefix, uri := range namespaces {
-		key := "xmlns"
+		space, key := "", "xmlns"
 		if prefix != "" {
-			key += ":" + prefix
+			space, key = "xmlns", prefix
 		}
-		if out.SelectAttr(key) == nil {
-			out.CreateAttr(key, uri)
+		if hasExactAttr(out, space, key) {
+			continue
+		}
+		if prefix == "" {
+			out.CreateAttr("xmlns", uri)
+		} else {
+			out.CreateAttr("xmlns:"+prefix, uri)
 		}
 	}
 	return out, nil
@@ -139,12 +144,25 @@ func withInheritedContext(el *etree.Element) (*etree.Element, error) {
 	if out == el {
 		out = el.Copy()
 	}
-	for current := el.Parent(); current != nil; current = current.Parent() {
+	copyAbsentXMLAttrs(el, out)
+	return out, nil
+}
+
+func copyAbsentXMLAttrs(src, dst *etree.Element) {
+	for current := src.Parent(); current != nil; current = current.Parent() {
 		for _, attr := range current.Attr {
-			if attr.Space == "xml" && out.SelectAttr("xml:"+attr.Key) == nil {
-				out.CreateAttr("xml:"+attr.Key, attr.Value)
+			if attr.Space == "xml" && !hasExactAttr(dst, "xml", attr.Key) {
+				dst.CreateAttr("xml:"+attr.Key, attr.Value)
 			}
 		}
 	}
-	return out, nil
+}
+
+func hasExactAttr(el *etree.Element, space, key string) bool {
+	for _, attr := range el.Attr {
+		if attr.Space == space && attr.Key == key {
+			return true
+		}
+	}
+	return false
 }

@@ -163,6 +163,69 @@ func TestCloneIfSameDetachesLiveDocument(t *testing.T) {
 	}
 }
 
+func referencedFragment(t *testing.T, xml string) string {
+	t.Helper()
+	v, err := NewValidator(xml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Certificates = []x509.Certificate{testRSACertificate(t)}
+	if err := v.loadValuesFromXML(); err != nil {
+		t.Fatal(err)
+	}
+	ref := v.signedInfo.FindElement("./Reference")
+	if ref == nil {
+		t.Fatal("missing Reference")
+	}
+	doc, err := v.getReferencedXML(ref, v.xml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := doc.WriteToString()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestGetReferencedXMLOmitsUnsignedXMLAttrsOnExclusiveC14N(t *testing.T) {
+	xml := `<p:root xmlns:p="urn:p" xml:lang="fr"><t ID="r"/>` +
+		`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+		`<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>` +
+		`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+		`<Reference URI="#r"><Transforms>` +
+		`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></Transform>` +
+		`</Transforms>` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>` +
+		`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></p:root>`
+	out := referencedFragment(t, xml)
+	if strings.Contains(out, "xml:lang") {
+		t.Fatalf("exclusive fragment must not inherit unsigned xml:lang: %s", out)
+	}
+	if !strings.Contains(out, `xmlns:p="urn:p"`) {
+		t.Fatalf("exclusive fragment should keep in-scope prefix: %s", out)
+	}
+}
+
+func TestGetReferencedXMLCopiesXMLAttrsOnInclusiveC14N(t *testing.T) {
+	xml := `<p:root xmlns:p="urn:p" xml:lang="fr"><t ID="r"/>` +
+		`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+		`<CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></CanonicalizationMethod>` +
+		`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+		`<Reference URI="#r">` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>` +
+		`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></p:root>`
+	out := referencedFragment(t, xml)
+	if !strings.Contains(out, `xml:lang="fr"`) {
+		t.Fatalf("inclusive fragment should inherit xml:lang: %s", out)
+	}
+	if !strings.Contains(out, `xmlns:p="urn:p"`) {
+		t.Fatalf("inclusive fragment should keep in-scope prefix: %s", out)
+	}
+}
+
 func TestReferenceRequiresDocumentCopy(t *testing.T) {
 	cases := []struct {
 		name string

@@ -359,16 +359,43 @@ func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etr
 		return nil, errors.New("signedxml: unable to find refereced xml")
 	}
 
-	el, err := withInheritedContext(e)
+	el, err := withAncestorNamespaces(e)
 	if err != nil {
 		return nil, err
 	}
 	if el == e {
 		el = e.Copy()
 	}
+	// Inclusive C14N 1.0 authenticates inherited xml:*. Exclusive C14N and
+	// this library's C14N 1.1 path do not, so those attributes stay off the
+	// returned fragment.
+	if c14nInheritsXMLAttrs(firstC14NAlgorithm(reference)) {
+		copyAbsentXMLAttrs(e, el)
+	}
 	outputDoc = etree.NewDocument()
 	outputDoc.SetRoot(el)
 	return outputDoc, nil
+}
+
+func firstC14NAlgorithm(ref *etree.Element) string {
+	transforms := ref.SelectElement("Transforms")
+	if transforms == nil {
+		return ""
+	}
+	for _, transform := range transforms.SelectElements("Transform") {
+		algo := transform.SelectAttrValue("Algorithm", "")
+		if strings.Contains(algo, "c14n") {
+			return algo
+		}
+	}
+	return ""
+}
+
+func c14nInheritsXMLAttrs(algo string) bool {
+	if algo == "" {
+		return true
+	}
+	return strings.Contains(algo, "REC-xml-c14n-20010315")
 }
 
 // findReferencedElement finds the element referenced by the URI attribute,
@@ -579,7 +606,11 @@ func calculateHashRaw(reference *etree.Element, doc *etree.Document) (string, er
 func calculateHashFromElement(reference *etree.Element, element *etree.Element) (string, error) {
 	// Inclusive C14N 1.0 via ProcessElement, which copies ancestor xmlns*
 	// and xml:* onto a parentless element without replacing local ones.
-	canonicalXML, err := CanonicalizationAlgorithms[dsig.CanonicalXML10RecAlgorithmId.String()].ProcessElement(element, "")
+	canon, ok := CanonicalizationAlgorithms[dsig.CanonicalXML10RecAlgorithmId.String()]
+	if !ok {
+		return "", errors.New("signedxml: missing inclusive C14N 1.0 algorithm")
+	}
+	canonicalXML, err := canon.ProcessElement(element, "")
 	if err != nil {
 		return "", fmt.Errorf("signedxml: canonicalization failed: %w", err)
 	}

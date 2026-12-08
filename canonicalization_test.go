@@ -145,6 +145,24 @@ func TestC14N10KeepsOwnDeclarationsOverAncestors(t *testing.T) {
 	}
 }
 
+func TestWithAncestorNamespacesIgnoresPrefixedXmlnsLocalName(t *testing.T) {
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(`<root xmlns="urn:d"><a xmlns:foo="urn:foo" foo:xmlns="not-ns" Id="x"/></root>`); err != nil {
+		t.Fatal(err)
+	}
+	el := doc.FindElement("//a")
+	if el == nil {
+		t.Fatal("missing a")
+	}
+	got, err := CanonicalizationAlgorithms[dsig.CanonicalXML11AlgorithmId.String()].ProcessElement(el, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, `xmlns="urn:d"`) {
+		t.Fatalf("default namespace should still be inherited: %q", got)
+	}
+}
+
 func TestInclusiveC14NAncestorNamespaceLimit(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString(`<root`)
