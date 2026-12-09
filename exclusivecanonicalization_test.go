@@ -99,18 +99,26 @@ func TestExclusiveCanonicalizationXMLAttrSortOrder(t *testing.T) {
 		name  string
 		input string
 		path  string
+		want  string
 	}{
 		{
 			name:  "ProcessElement with ancestor xmlns:xml",
 			input: `<root xmlns:xml="http://www.w3.org/XML/1998/namespace"><t ID="r" z="1" xml:lang="en"/></root>`,
 			path:  "//t",
+			want:  `<t ID="r" z="1" xml:lang="en"></t>`,
 		},
 		{
 			name:  "Process without xmlns:xml declaration",
 			input: `<t ID="r" z="1" xml:lang="en"/>`,
+			want:  `<t ID="r" z="1" xml:lang="en"></t>`,
+		},
+		{
+			name:  "ProcessElement inherited default NS does not sort unprefixed attrs",
+			input: `<env xmlns="urn:z" xmlns:p="urn:a"><t ID="r" p:a="1"/></env>`,
+			path:  "//t",
+			want:  `<t xmlns="urn:z" xmlns:p="urn:a" ID="r" p:a="1"></t>`,
 		},
 	}
-	want := `<t ID="r" z="1" xml:lang="en"></t>`
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := etree.NewDocument()
@@ -133,8 +141,8 @@ func TestExclusiveCanonicalizationXMLAttrSortOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != want {
-				t.Fatalf("got %q, want %q", got, want)
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 			if strings.Contains(got, "xmlns:xml") {
 				t.Fatalf("reserved xml prefix must not be emitted: %q", got)

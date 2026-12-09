@@ -463,9 +463,14 @@ func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefix
 
 		// include all non-namespace attributes
 		if attr.Space != "xmlns" && attr.Key != "xmlns" {
-			uri := e.namespaces[attr.Space]
-			if attr.Space == "xml" {
+			var uri string
+			switch attr.Space {
+			case "":
+				// Unprefixed attributes have no namespace URI.
+			case "xml":
 				uri = xmlNamespaceURI
+			default:
+				uri = e.namespaces[attr.Space]
 			}
 			attrListToRender = append(attrListToRender,
 				attribute{
