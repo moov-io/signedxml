@@ -14,6 +14,11 @@ import (
 // declarations on nested elements, or a long PrefixList walked at every node).
 const maxInScopeNamespaces = 8192
 
+// xmlNamespaceURI is the reserved XML namespace. Canonical XML never emits
+// xmlns:xml; exclusive attribute sorting still uses this URI so xml:*
+// attributes follow unprefixed attributes.
+const xmlNamespaceURI = "http://www.w3.org/XML/1998/namespace"
+
 // the attribute and attributes structs are used to implement the sort.Interface
 type attribute struct {
 	prefix, uri, key, value string
@@ -420,7 +425,7 @@ func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefix
 	// count (already capped), not the number of tokens in PrefixList.
 	if len(e.inclusiveNamespacePrefixSet) > 0 {
 		for prefix, uri := range e.namespaces {
-			if uri == "" {
+			if uri == "" || prefix == "xml" {
 				continue
 			}
 			if _, inclusive := e.inclusiveNamespacePrefixSet[prefix]; !inclusive {
@@ -437,6 +442,9 @@ func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefix
 	for _, attr := range node.Attr {
 		// include the namespaces if they are in the InclusiveNamespaces PrefixList
 		if attr.Space == "xmlns" {
+			if attr.Key == "xml" {
+				continue
+			}
 			if _, already := prefixesInScope[attr.Key]; !already && e.hasInclusivePrefix(attr.Key) {
 				nsListToRender["xmlns:"+attr.Key] = attr.Value
 				markInScope(attr.Key)
@@ -453,12 +461,16 @@ func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefix
 			}
 		}
 
-		// inclued all non-namespace attributes
+		// include all non-namespace attributes
 		if attr.Space != "xmlns" && attr.Key != "xmlns" {
+			uri := e.namespaces[attr.Space]
+			if attr.Space == "xml" {
+				uri = xmlNamespaceURI
+			}
 			attrListToRender = append(attrListToRender,
 				attribute{
 					prefix: attr.Space,
-					uri:    e.namespaces[attr.Space],
+					uri:    uri,
 					key:    attr.Key,
 					value:  attr.Value,
 				})
