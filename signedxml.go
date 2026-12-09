@@ -517,6 +517,9 @@ func withUtilizedNamespaces(el *etree.Element, extra map[string]struct{}) (*etre
 			used[""] = struct{}{}
 			continue
 		}
+		if prefix == "xml" {
+			continue
+		}
 		used[prefix] = struct{}{}
 	}
 	needed := false
@@ -538,6 +541,9 @@ func withUtilizedNamespaces(el *etree.Element, extra map[string]struct{}) (*etre
 	}
 	out := el.Copy()
 	for prefix := range used {
+		if prefix == "xml" {
+			continue
+		}
 		uri, ok := namespaces[prefix]
 		if !ok {
 			continue

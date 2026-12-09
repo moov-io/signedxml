@@ -163,6 +163,27 @@ func TestWithAncestorNamespacesIgnoresPrefixedXmlnsLocalName(t *testing.T) {
 	}
 }
 
+func TestWithAncestorNamespacesOmitsReservedXMLPrefix(t *testing.T) {
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(`<root xmlns:xml="http://www.w3.org/XML/1998/namespace" xmlns:p="urn:p"><p:target ID="r"/></root>`); err != nil {
+		t.Fatal(err)
+	}
+	el := doc.FindElement("//p:target")
+	if el == nil {
+		t.Fatal("missing p:target")
+	}
+	got, err := CanonicalizationAlgorithms[dsig.CanonicalXML10RecAlgorithmId.String()].ProcessElement(el, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "xmlns:xml") {
+		t.Fatalf("reserved xml prefix must not be emitted: %q", got)
+	}
+	if !strings.Contains(got, `xmlns:p="urn:p"`) {
+		t.Fatalf("ordinary inherited prefix should still be emitted: %q", got)
+	}
+}
+
 func TestInclusiveC14NAncestorNamespaceLimit(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString(`<root`)

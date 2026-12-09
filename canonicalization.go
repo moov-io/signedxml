@@ -117,6 +117,9 @@ func withAncestorNamespaces(el *etree.Element) (*etree.Element, error) {
 	}
 	out := el.Copy()
 	for prefix, uri := range namespaces {
+		if prefix == "xml" {
+			continue
+		}
 		space, key := "", "xmlns"
 		if prefix != "" {
 			space, key = "xmlns", prefix

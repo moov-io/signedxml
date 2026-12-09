@@ -72,8 +72,12 @@ func collectAncestorNamespaces(elem *etree.Element) map[string]string {
 	// Walk up the tree collecting namespace declarations
 	for current := elem.Parent(); current != nil; {
 		for _, attr := range current.Attr {
-			// xmlns:prefix="uri" declarations
+			// xmlns:prefix="uri" declarations. The reserved xml prefix is
+			// never emitted by Canonical XML.
 			if attr.Space == "xmlns" {
+				if attr.Key == "xml" {
+					continue
+				}
 				if _, exists := namespaces[attr.Key]; !exists {
 					namespaces[attr.Key] = attr.Value
 				}
