@@ -274,6 +274,42 @@ func TestDigestReferencePreservesTransformOrder(t *testing.T) {
 	}
 }
 
+func TestDigestReferenceC14NThenEnvelopedOnFragment(t *testing.T) {
+	exc := "http://www.w3.org/2001/10/xml-exc-c14n#"
+	env := "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
+	digest := func(first, second string) string {
+		t.Helper()
+		ref := `<Reference URI="#r"><Transforms>` +
+			`<Transform Algorithm="` + first + `"></Transform>` +
+			`<Transform Algorithm="` + second + `"></Transform>` +
+			`</Transforms>` +
+			`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+			`<DigestValue>AAAA</DigestValue></Reference>`
+		v, err := NewValidator(envelopeWithReferences(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.Certificates = []x509.Certificate{testRSACertificate(t)}
+		if err := v.loadValuesFromXML(); err != nil {
+			t.Fatal(err)
+		}
+		el := v.signedInfo.FindElement("./Reference")
+		if el == nil {
+			t.Fatal("missing Reference")
+		}
+		got, _, err := v.digestReference(el)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	c14nThenEnv := digest(exc, env)
+	envThenC14N := digest(env, exc)
+	if c14nThenEnv != envThenC14N {
+		t.Fatalf("c14n-then-enveloped %s, enveloped-then-c14n %s", c14nThenEnv, envThenC14N)
+	}
+}
+
 func TestDigestReferenceRejectsMultipleC14NTransforms(t *testing.T) {
 	ref := `<Reference URI="#r"><Transforms>` +
 		`<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform>` +
