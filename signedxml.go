@@ -374,7 +374,13 @@ func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etr
 		return nil, errors.New("signedxml: unable to find refereced xml")
 	}
 
-	el, err := withAncestorNamespaces(e)
+	algo := firstC14NAlgorithm(reference)
+	var el *etree.Element
+	if c14nIsExclusive(algo) {
+		el, err = withUtilizedNamespaces(e, exclusiveInclusivePrefixes(reference))
+	} else {
+		el, err = withAncestorNamespaces(e)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +390,7 @@ func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etr
 	// Inclusive C14N 1.0 authenticates inherited xml:*. Exclusive C14N and
 	// this library's C14N 1.1 path do not, so those attributes stay off the
 	// returned fragment.
-	if c14nInheritsXMLAttrs(firstC14NAlgorithm(reference)) {
+	if c14nInheritsXMLAttrs(algo) {
 		copyAbsentXMLAttrs(e, el)
 	}
 	outputDoc = etree.NewDocument()
@@ -435,15 +441,120 @@ func canonTransformKeepsComments(transform *etree.Element) bool {
 }
 
 func stripComments(el *etree.Element) {
-	for i := 0; i < len(el.Child); i++ {
-		switch c := el.Child[i].(type) {
+	kept := el.Child[:0]
+	for _, tok := range el.Child {
+		switch c := tok.(type) {
 		case *etree.Comment:
-			removeTokenFromElement(c, el)
-			i--
+			continue
 		case *etree.Element:
 			stripComments(c)
 		}
+		kept = append(kept, tok)
 	}
+	for i := len(kept); i < len(el.Child); i++ {
+		el.Child[i] = nil
+	}
+	el.Child = kept
+}
+
+func c14nIsExclusive(algo string) bool {
+	return strings.Contains(algo, "xml-exc-c14n")
+}
+
+func exclusiveInclusivePrefixes(ref *etree.Element) map[string]struct{} {
+	transforms := ref.SelectElement("Transforms")
+	if transforms == nil {
+		return nil
+	}
+	for _, transform := range transforms.SelectElements("Transform") {
+		algo := transform.SelectAttrValue("Algorithm", "")
+		if !strings.Contains(algo, "xml-exc-c14n") {
+			continue
+		}
+		incl := transform.SelectElement("InclusiveNamespaces")
+		if incl == nil {
+			return nil
+		}
+		set, err := parseInclusivePrefixList(incl.SelectAttrValue("PrefixList", ""))
+		if err != nil {
+			return nil
+		}
+		return set
+	}
+	return nil
+}
+
+func utilizedNamespacePrefixes(el *etree.Element) map[string]struct{} {
+	used := make(map[string]struct{})
+	var walk func(*etree.Element)
+	walk = func(n *etree.Element) {
+		if n.Space != "" {
+			used[n.Space] = struct{}{}
+		} else {
+			used[""] = struct{}{}
+		}
+		for _, attr := range n.Attr {
+			if attr.Space != "" && attr.Space != "xmlns" && attr.Space != "xml" {
+				used[attr.Space] = struct{}{}
+			}
+		}
+		for _, child := range n.ChildElements() {
+			walk(child)
+		}
+	}
+	walk(el)
+	return used
+}
+
+func withUtilizedNamespaces(el *etree.Element, extra map[string]struct{}) (*etree.Element, error) {
+	namespaces := collectAncestorNamespaces(el)
+	if len(namespaces) > maxInScopeNamespaces {
+		return nil, fmt.Errorf("signedxml: exclusive canonicalization exceeded %d in-scope namespaces", maxInScopeNamespaces)
+	}
+	used := utilizedNamespacePrefixes(el)
+	for prefix := range extra {
+		if prefix == "#default" {
+			used[""] = struct{}{}
+			continue
+		}
+		used[prefix] = struct{}{}
+	}
+	needed := false
+	for prefix := range used {
+		if _, ok := namespaces[prefix]; !ok {
+			continue
+		}
+		space, key := "", "xmlns"
+		if prefix != "" {
+			space, key = "xmlns", prefix
+		}
+		if !hasExactAttr(el, space, key) {
+			needed = true
+			break
+		}
+	}
+	if !needed {
+		return el, nil
+	}
+	out := el.Copy()
+	for prefix := range used {
+		uri, ok := namespaces[prefix]
+		if !ok {
+			continue
+		}
+		if prefix == "" {
+			if hasExactAttr(out, "", "xmlns") {
+				continue
+			}
+			out.CreateAttr("xmlns", uri)
+		} else {
+			if hasExactAttr(out, "xmlns", prefix) {
+				continue
+			}
+			out.CreateAttr("xmlns:"+prefix, uri)
+		}
+	}
+	return out, nil
 }
 
 // findReferencedElement finds the element referenced by the URI attribute,

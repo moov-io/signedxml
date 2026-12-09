@@ -63,6 +63,37 @@ func TestExclusiveCanonicalizationInclusiveNamespaces(t *testing.T) {
 	}
 }
 
+func TestExclusiveCanonicalizationProcessElementInheritsDefaultNS(t *testing.T) {
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(`<root xmlns="urn:one"><target ID="r">x</target></root>`); err != nil {
+		t.Fatal(err)
+	}
+	el := doc.FindElement("//target")
+	if el == nil {
+		t.Fatal("missing target")
+	}
+	got, err := ExclusiveCanonicalization{}.ProcessElement(el, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<target xmlns="urn:one" ID="r">x</target>`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestExclusiveCanonicalizationPrefixedRootRendersDefaultOnChild(t *testing.T) {
+	input := `<p:root xmlns:p="urn:p" xmlns="urn:one"><target>x</target></p:root>`
+	got, err := ExclusiveCanonicalization{}.Process(input, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<p:root xmlns:p="urn:p"><target xmlns="urn:one">x</target></p:root>`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestExclusiveCanonicalizationProcessElementInheritsAncestorNS(t *testing.T) {
 	doc := etree.NewDocument()
 	if err := doc.ReadFromString(`<parent xmlns:foo="urn:foo"><foo:child>text</foo:child></parent>`); err != nil {

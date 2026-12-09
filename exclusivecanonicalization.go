@@ -130,7 +130,7 @@ func (e *ExclusiveCanonicalization) processDocument(doc *etree.Document, transfo
 		return "", err
 	}
 	e.processDocLevelNodes(doc)
-	if err := e.processRecursive(doc.Root(), make(map[string]struct{}), ""); err != nil {
+	if err := e.processRecursive(doc.Root(), make(map[string]struct{}), "", ""); err != nil {
 		return "", err
 	}
 
@@ -158,7 +158,7 @@ func (e *ExclusiveCanonicalization) processDocumentWithAncestorNS(doc *etree.Doc
 	if len(e.namespaces) > maxInScopeNamespaces {
 		return "", fmt.Errorf("signedxml: exclusive canonicalization exceeded %d in-scope namespaces", maxInScopeNamespaces)
 	}
-	if err := e.processRecursive(doc.Root(), make(map[string]struct{}), ""); err != nil {
+	if err := e.processRecursive(doc.Root(), make(map[string]struct{}), "", e.namespaces[""]); err != nil {
 		return "", err
 	}
 
@@ -285,7 +285,7 @@ func (e *ExclusiveCanonicalization) processDocLevelNodes(doc *etree.Document) {
 }
 
 func (e *ExclusiveCanonicalization) processRecursive(node *etree.Element,
-	prefixesInScope map[string]struct{}, defaultNS string) error {
+	prefixesInScope map[string]struct{}, outputDefault, inScopeDefault string) error {
 
 	nsDelta, err := e.pushNamespaces(node)
 	if err != nil {
@@ -293,7 +293,7 @@ func (e *ExclusiveCanonicalization) processRecursive(node *etree.Element,
 		return err
 	}
 
-	newDefaultNS, addedPrefixes := e.renderAttributes(node, prefixesInScope, defaultNS)
+	newOutputDefault, newInScopeDefault, addedPrefixes := e.renderAttributes(node, prefixesInScope, outputDefault, inScopeDefault)
 
 	for i := 0; i < len(node.Child); i++ {
 		child := node.Child[i]
@@ -313,7 +313,7 @@ func (e *ExclusiveCanonicalization) processRecursive(node *etree.Element,
 				node.Child[i] = textNode
 			}
 		case *etree.Element:
-			if err := e.processRecursive(child, prefixesInScope, newDefaultNS); err != nil {
+			if err := e.processRecursive(child, prefixesInScope, newOutputDefault, newInScopeDefault); err != nil {
 				popPrefixes(prefixesInScope, addedPrefixes)
 				e.popNamespaces(nsDelta)
 				return err
@@ -324,6 +324,15 @@ func (e *ExclusiveCanonicalization) processRecursive(node *etree.Element,
 	popPrefixes(prefixesInScope, addedPrefixes)
 	e.popNamespaces(nsDelta)
 	return nil
+}
+
+func elementDefaultNamespace(node *etree.Element) (string, bool) {
+	for _, attr := range node.Attr {
+		if attr.Space == "" && attr.Key == "xmlns" {
+			return attr.Value, true
+		}
+	}
+	return "", false
 }
 
 func (e *ExclusiveCanonicalization) pushNamespaces(node *etree.Element) (nsScopeDelta, error) {
@@ -368,8 +377,12 @@ func popPrefixes(prefixesInScope map[string]struct{}, added []string) {
 	}
 }
 
-func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefixesInScope map[string]struct{}, defaultNS string) (newDefaultNS string, addedPrefixes []string) {
-	currentNS := node.SelectAttrValue("xmlns", defaultNS)
+func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefixesInScope map[string]struct{}, outputDefault, inScopeDefault string) (newOutputDefault, newInScopeDefault string, addedPrefixes []string) {
+	newInScopeDefault = inScopeDefault
+	if ns, ok := elementDefaultNamespace(node); ok {
+		newInScopeDefault = ns
+	}
+
 	elementAttributes := []etree.Attr{}
 	nsListToRender := make(map[string]string)
 	attrListToRender := attributes{}
@@ -383,13 +396,18 @@ func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefix
 		return true
 	}
 
-	// handle the namespace of the node itself
+	// Prefixed elements do not visibly utilize the default namespace, so it is
+	// not rendered here and is not an output-ancestor default for children.
+	newOutputDefault = outputDefault
 	if node.Space != "" {
 		if markInScope(node.Space) {
 			nsListToRender["xmlns:"+node.Space] = e.namespaces[node.Space]
 		}
-	} else if defaultNS != currentNS {
-		elementAttributes = append(elementAttributes, etree.Attr{Key: "xmlns", Value: currentNS})
+	} else {
+		newOutputDefault = newInScopeDefault
+		if outputDefault != newInScopeDefault {
+			elementAttributes = append(elementAttributes, etree.Attr{Key: "xmlns", Value: newInScopeDefault})
+		}
 	}
 
 	// InclusiveNamespaces prefixes that are in scope from ancestors are always
@@ -451,7 +469,7 @@ func (e *ExclusiveCanonicalization) renderAttributes(node *etree.Element, prefix
 	elementAttributes = append(elementAttributes, sortedAttributes...)
 	// replace the nodes attributes with the sorted copy
 	node.Attr = elementAttributes
-	return currentNS, addedPrefixes
+	return newOutputDefault, newInScopeDefault, addedPrefixes
 }
 
 func (e *ExclusiveCanonicalization) hasInclusivePrefix(prefix string) bool {

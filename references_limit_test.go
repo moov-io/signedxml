@@ -287,8 +287,108 @@ func TestGetReferencedXMLOmitsUnsignedXMLAttrsOnExclusiveC14N(t *testing.T) {
 	if strings.Contains(out, "xml:lang") {
 		t.Fatalf("exclusive fragment must not inherit unsigned xml:lang: %s", out)
 	}
+	if strings.Contains(out, `xmlns:p="urn:p"`) {
+		t.Fatalf("exclusive fragment must not inherit unused prefix: %s", out)
+	}
+}
+
+func TestGetReferencedXMLCopiesUtilizedPrefixOnExclusiveC14N(t *testing.T) {
+	xml := `<p:root xmlns:p="urn:p" xmlns:unused="urn:u"><p:t ID="r"/>` +
+		`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+		`<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>` +
+		`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+		`<Reference URI="#r"><Transforms>` +
+		`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></Transform>` +
+		`</Transforms>` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>` +
+		`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></p:root>`
+	out := referencedFragment(t, xml)
 	if !strings.Contains(out, `xmlns:p="urn:p"`) {
-		t.Fatalf("exclusive fragment should keep in-scope prefix: %s", out)
+		t.Fatalf("exclusive fragment should keep utilized prefix: %s", out)
+	}
+	if strings.Contains(out, `xmlns:unused`) {
+		t.Fatalf("exclusive fragment must not inherit unused prefix: %s", out)
+	}
+}
+
+func TestGetReferencedXMLCopiesDefaultNSOnUnprefixedExclusiveC14N(t *testing.T) {
+	xml := `<root xmlns="urn:one" xmlns:unused="urn:u"><t ID="r"/>` +
+		`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+		`<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>` +
+		`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+		`<Reference URI="#r"><Transforms>` +
+		`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></Transform>` +
+		`</Transforms>` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>` +
+		`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></root>`
+	out := referencedFragment(t, xml)
+	if !strings.Contains(out, `xmlns="urn:one"`) {
+		t.Fatalf("exclusive unprefixed fragment should keep utilized default NS: %s", out)
+	}
+	if strings.Contains(out, `xmlns:unused`) {
+		t.Fatalf("exclusive fragment must not inherit unused prefix: %s", out)
+	}
+}
+
+func TestDigestReferenceCoversInheritedDefaultNSOnExclusiveC14N(t *testing.T) {
+	digest := func(defaultNS string) string {
+		t.Helper()
+		xml := `<root xmlns="` + defaultNS + `"><t ID="r"/>` +
+			`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+			`<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>` +
+			`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+			`<Reference URI="#r"><Transforms>` +
+			`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></Transform>` +
+			`</Transforms>` +
+			`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+			`<DigestValue>AAAA</DigestValue></Reference>` +
+			`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></root>`
+		v, err := NewValidator(xml)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.Certificates = []x509.Certificate{testRSACertificate(t)}
+		if err := v.loadValuesFromXML(); err != nil {
+			t.Fatal(err)
+		}
+		ref := v.signedInfo.FindElement("./Reference")
+		if ref == nil {
+			t.Fatal("missing Reference")
+		}
+		got, _, err := v.digestReference(ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	one := digest("urn:one")
+	two := digest("urn:two")
+	if one == two {
+		t.Fatal("exclusive digest must cover inherited default namespace")
+	}
+}
+
+func TestGetReferencedXMLCopiesPrefixListOnExclusiveC14N(t *testing.T) {
+	xml := `<p:root xmlns:p="urn:p" xmlns:xsd="urn:xsd"><p:t ID="r"/>` +
+		`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+		`<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>` +
+		`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+		`<Reference URI="#r"><Transforms>` +
+		`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#">` +
+		`<InclusiveNamespaces xmlns="http://www.w3.org/2001/10/xml-exc-c14n#" PrefixList="xsd"></InclusiveNamespaces>` +
+		`</Transform>` +
+		`</Transforms>` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>` +
+		`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></p:root>`
+	out := referencedFragment(t, xml)
+	if !strings.Contains(out, `xmlns:p="urn:p"`) {
+		t.Fatalf("exclusive fragment should keep utilized prefix: %s", out)
+	}
+	if !strings.Contains(out, `xmlns:xsd="urn:xsd"`) {
+		t.Fatalf("exclusive fragment should keep PrefixList prefix: %s", out)
 	}
 }
 
