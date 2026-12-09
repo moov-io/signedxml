@@ -317,8 +317,23 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 		return "", nil, err
 	}
 
+	// Same-document "" and #id URIs omit comments before transforms
+	// (XML DSig Reference Processing Model). WithComments c14n of that
+	// node-set therefore cannot reintroduce original comments. Standalone
+	// CanonicalizationAlgorithm.ProcessElement is unchanged.
+	hashElement := refElement
+	if sameDocumentOmitsComments(ref.SelectAttrValue("URI", "")) &&
+		canonTransformKeepsComments(canonTransform) {
+		work := doc.Copy()
+		hashElement, err = s.findReferencedElement(ref, work)
+		if err != nil {
+			return "", nil, err
+		}
+		stripComments(hashElement)
+	}
+
 	if canonTransform == nil {
-		digest, err := calculateHashFromElement(ref, refElement)
+		digest, err := calculateHashFromElement(ref, hashElement)
 		return digest, doc, err
 	}
 
@@ -338,7 +353,7 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 		}
 	}
 
-	canonicalXML, err := canonAlgo.ProcessElement(refElement, transformContent)
+	canonicalXML, err := canonAlgo.ProcessElement(hashElement, transformContent)
 	if err != nil {
 		return "", nil, err
 	}
@@ -396,6 +411,39 @@ func c14nInheritsXMLAttrs(algo string) bool {
 		return true
 	}
 	return strings.Contains(algo, "REC-xml-c14n-20010315")
+}
+
+// sameDocumentOmitsComments reports whether XML DSig dereferencing of uri
+// yields a node-set with comments removed. Empty URI and bare-name #id
+// fragments omit comments; an xpointer() fragment keeps them.
+func sameDocumentOmitsComments(uri string) bool {
+	if uri == "" {
+		return true
+	}
+	if !strings.HasPrefix(uri, "#") {
+		return false
+	}
+	frag := uri[1:]
+	return !strings.HasPrefix(strings.ToLower(frag), "xpointer(")
+}
+
+func canonTransformKeepsComments(transform *etree.Element) bool {
+	if transform == nil {
+		return false
+	}
+	return strings.Contains(transform.SelectAttrValue("Algorithm", ""), "WithComments")
+}
+
+func stripComments(el *etree.Element) {
+	for i := 0; i < len(el.Child); i++ {
+		switch c := el.Child[i].(type) {
+		case *etree.Comment:
+			removeTokenFromElement(c, el)
+			i--
+		case *etree.Element:
+			stripComments(c)
+		}
+	}
 }
 
 // findReferencedElement finds the element referenced by the URI attribute,

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/beevik/etree"
 )
 
 func testRSACertificate(t *testing.T) x509.Certificate {
@@ -91,6 +93,88 @@ func TestValidateReferencesNoTransformHash(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "signature does not match") {
 		t.Fatalf("expected signature check after digest match, got: %v", err)
+	}
+}
+
+func TestSameDocumentOmitsComments(t *testing.T) {
+	cases := []struct {
+		uri  string
+		want bool
+	}{
+		{uri: "", want: true},
+		{uri: "#r", want: true},
+		{uri: "#xpointer(id('r'))", want: false},
+		{uri: "#XPointer(id('r'))", want: false},
+		{uri: "cid:foo", want: false},
+	}
+	for _, tc := range cases {
+		if got := sameDocumentOmitsComments(tc.uri); got != tc.want {
+			t.Fatalf("sameDocumentOmitsComments(%q)=%v, want %v", tc.uri, got, tc.want)
+		}
+	}
+}
+
+func TestDigestReferenceOmitsCommentsOnShortnameWithCommentsC14N(t *testing.T) {
+	xml := `<root><t ID="r"><!--note--><v/></t>` +
+		`<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo>` +
+		`<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>` +
+		`<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod>` +
+		`<Reference URI="#r"><Transforms>` +
+		`<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#WithComments"></Transform>` +
+		`</Transforms>` +
+		`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+		`<DigestValue>AAAA</DigestValue></Reference>` +
+		`</SignedInfo><SignatureValue>AAAA</SignatureValue></Signature></root>`
+	v, err := NewValidator(xml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Certificates = []x509.Certificate{testRSACertificate(t)}
+	if err := v.loadValuesFromXML(); err != nil {
+		t.Fatal(err)
+	}
+	ref := v.signedInfo.FindElement("./Reference")
+	if ref == nil {
+		t.Fatal("missing Reference")
+	}
+	got, _, err := v.digestReference(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantDoc := etree.NewDocument()
+	if err := wantDoc.ReadFromString(`<t ID="r"><v/></t>`); err != nil {
+		t.Fatal(err)
+	}
+	wantCanon, err := ExclusiveCanonicalization{WithComments: true}.ProcessElement(wantDoc.Root(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := calculateHashFromString(ref, wantCanon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("shortname digest included comments: got %s, want %s (canonical %q)", got, want, wantCanon)
+	}
+
+	commentDoc := etree.NewDocument()
+	if err := commentDoc.ReadFromString(`<t ID="r"><!--note--><v/></t>`); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := ExclusiveCanonicalization{WithComments: true}.ProcessElement(commentDoc.Root(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(kept, "<!--note-->") {
+		t.Fatalf("standalone WithComments dropped comments: %q", kept)
+	}
+	commentDigest, err := calculateHashFromString(ref, kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == commentDigest {
+		t.Fatal("digest matched WithComments output that still contains the comment")
 	}
 }
 
