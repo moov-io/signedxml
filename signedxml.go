@@ -296,13 +296,27 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 		transforms = t.SelectElements("Transform")
 	}
 
-	var canonTransform *etree.Element
-	for _, transform := range transforms {
+	sawC14N := false
+	for i, transform := range transforms {
 		if strings.Contains(transform.SelectAttrValue("Algorithm", ""), "c14n") {
-			if canonTransform != nil {
+			if sawC14N {
 				return "", nil, fmt.Errorf("signedxml: multiple canonicalization transforms are not supported")
 			}
-			canonTransform = transform
+			sawC14N = true
+			canonicalXML, err := s.canonicalizeReferencedElement(ref, doc, transform)
+			if err != nil {
+				return "", nil, err
+			}
+			if i == len(transforms)-1 {
+				digest, err := calculateHashFromString(ref, canonicalXML)
+				return digest, doc, err
+			}
+			next := etree.NewDocument()
+			next.ReadSettings.PreserveCData = true
+			if err := next.ReadFromString(canonicalXML); err != nil {
+				return "", nil, err
+			}
+			doc = next
 			continue
 		}
 		var err error
@@ -316,6 +330,15 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 	if err != nil {
 		return "", nil, err
 	}
+	digest, err := calculateHashFromElement(ref, refElement)
+	return digest, doc, err
+}
+
+func (s *signatureData) canonicalizeReferencedElement(ref *etree.Element, doc *etree.Document, transform *etree.Element) (string, error) {
+	refElement, err := s.findReferencedElement(ref, doc)
+	if err != nil {
+		return "", err
+	}
 
 	// Same-document "" and #id URIs omit comments before transforms
 	// (XML DSig Reference Processing Model). WithComments c14n of that
@@ -323,42 +346,32 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 	// CanonicalizationAlgorithm.ProcessElement is unchanged.
 	hashElement := refElement
 	if sameDocumentOmitsComments(ref.SelectAttrValue("URI", "")) &&
-		canonTransformKeepsComments(canonTransform) {
+		canonTransformKeepsComments(transform) {
 		work := doc.Copy()
 		hashElement, err = s.findReferencedElement(ref, work)
 		if err != nil {
-			return "", nil, err
+			return "", err
 		}
 		stripComments(hashElement)
 	}
 
-	if canonTransform == nil {
-		digest, err := calculateHashFromElement(ref, hashElement)
-		return digest, doc, err
-	}
-
-	transformAlgoURI := canonTransform.SelectAttrValue("Algorithm", "")
+	transformAlgoURI := transform.SelectAttrValue("Algorithm", "")
 	canonAlgo, ok := CanonicalizationAlgorithms[transformAlgoURI]
 	if !ok {
-		return "", nil, fmt.Errorf("signedxml: unsupported c14n algorithm: %s", transformAlgoURI)
+		return "", fmt.Errorf("signedxml: unsupported c14n algorithm: %s", transformAlgoURI)
 	}
 
 	var transformContent string
-	if canonTransform.ChildElements() != nil {
+	if transform.ChildElements() != nil {
 		tDoc := etree.NewDocument()
-		tDoc.SetRoot(canonTransform.Copy())
+		tDoc.SetRoot(transform.Copy())
 		transformContent, err = tDoc.WriteToString()
 		if err != nil {
-			return "", nil, err
+			return "", err
 		}
 	}
 
-	canonicalXML, err := canonAlgo.ProcessElement(hashElement, transformContent)
-	if err != nil {
-		return "", nil, err
-	}
-	digest, err := calculateHashFromString(ref, canonicalXML)
-	return digest, doc, err
+	return canonAlgo.ProcessElement(hashElement, transformContent)
 }
 
 func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etree.Document) (outputDoc *etree.Document, err error) {

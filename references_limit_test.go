@@ -178,6 +178,102 @@ func TestDigestReferenceOmitsCommentsOnShortnameWithCommentsC14N(t *testing.T) {
 	}
 }
 
+type dumpUnusedPrefix struct{}
+
+func (dumpUnusedPrefix) ProcessElement(el *etree.Element, transformXML string) (string, error) {
+	doc := etree.NewDocument()
+	doc.SetRoot(el.Copy())
+	return dumpUnusedPrefix{}.ProcessDocument(doc, transformXML)
+}
+
+func (dumpUnusedPrefix) ProcessDocument(doc *etree.Document, transformXML string) (string, error) {
+	val := "absent"
+	if root := doc.Root(); root != nil {
+		for _, a := range root.Attr {
+			if a.Space == "xmlns" && a.Key == "u" {
+				val = a.Value
+				break
+			}
+		}
+	}
+	return `<result>` + val + `</result>`, nil
+}
+
+func (dumpUnusedPrefix) Process(inputXML string, transformXML string) (string, error) {
+	doc := etree.NewDocument()
+	doc.ReadSettings.PreserveCData = true
+	if err := doc.ReadFromString(inputXML); err != nil {
+		return "", err
+	}
+	return dumpUnusedPrefix{}.ProcessDocument(doc, transformXML)
+}
+
+func TestDigestReferencePreservesTransformOrder(t *testing.T) {
+	const customAlgo = "http://example.com/dump-unused-prefix"
+	CanonicalizationAlgorithms[customAlgo] = dumpUnusedPrefix{}
+	t.Cleanup(func() { delete(CanonicalizationAlgorithms, customAlgo) })
+
+	xml := `<env xmlns:u="urn:u"><t ID="r">x</t></env>`
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(xml); err != nil {
+		t.Fatal(err)
+	}
+
+	digest := func(first, second string) string {
+		t.Helper()
+		refXML := `<Reference URI="">` +
+			`<Transforms>` +
+			`<Transform Algorithm="` + first + `"></Transform>` +
+			`<Transform Algorithm="` + second + `"></Transform>` +
+			`</Transforms>` +
+			`<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod>` +
+			`<DigestValue>AAAA</DigestValue></Reference>`
+		refDoc := etree.NewDocument()
+		if err := refDoc.ReadFromString(refXML); err != nil {
+			t.Fatal(err)
+		}
+		v := Validator{signatureData: signatureData{xml: doc}}
+		got, _, err := v.digestReference(refDoc.Root())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	exc := "http://www.w3.org/2001/10/xml-exc-c14n#"
+	c14nThenCustom := digest(exc, customAlgo)
+	customThenC14N := digest(customAlgo, exc)
+	if c14nThenCustom == customThenC14N {
+		t.Fatal("exclusive C14N before a custom transform must not match custom then exclusive C14N")
+	}
+
+	ref := etree.NewElement("Reference")
+	ref.CreateElement("DigestMethod").CreateAttr("Algorithm", "http://www.w3.org/2001/04/xmlenc#sha256")
+	resultDoc := etree.NewDocument()
+	if err := resultDoc.ReadFromString(`<result>absent</result>`); err != nil {
+		t.Fatal(err)
+	}
+	wantC14NThenCustom, err := calculateHashFromElement(ref, resultDoc.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c14nThenCustom != wantC14NThenCustom {
+		t.Fatalf("c14n-then-custom got %s, want %s", c14nThenCustom, wantC14NThenCustom)
+	}
+
+	wantCustomThenC14N, err := ExclusiveCanonicalization{}.Process(`<result>urn:u</result>`, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCustomThenC14NHash, err := calculateHashFromString(ref, wantCustomThenC14N)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if customThenC14N != wantCustomThenC14NHash {
+		t.Fatalf("custom-then-c14n got %s, want %s (canonical %q)", customThenC14N, wantCustomThenC14NHash, wantCustomThenC14N)
+	}
+}
+
 func TestDigestReferenceRejectsMultipleC14NTransforms(t *testing.T) {
 	ref := `<Reference URI="#r"><Transforms>` +
 		`<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform>` +
