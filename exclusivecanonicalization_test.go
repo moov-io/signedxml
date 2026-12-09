@@ -63,6 +63,94 @@ func TestExclusiveCanonicalizationInclusiveNamespaces(t *testing.T) {
 	}
 }
 
+func TestExclusiveCanonicalizationProcessElementInheritsDefaultNS(t *testing.T) {
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(`<root xmlns="urn:one"><target ID="r">x</target></root>`); err != nil {
+		t.Fatal(err)
+	}
+	el := doc.FindElement("//target")
+	if el == nil {
+		t.Fatal("missing target")
+	}
+	got, err := ExclusiveCanonicalization{}.ProcessElement(el, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<target xmlns="urn:one" ID="r">x</target>`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestExclusiveCanonicalizationPrefixedRootRendersDefaultOnChild(t *testing.T) {
+	input := `<p:root xmlns:p="urn:p" xmlns="urn:one"><target>x</target></p:root>`
+	got, err := ExclusiveCanonicalization{}.Process(input, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<p:root xmlns:p="urn:p"><target xmlns="urn:one">x</target></p:root>`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestExclusiveCanonicalizationXMLAttrSortOrder(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		path  string
+		want  string
+	}{
+		{
+			name:  "ProcessElement with ancestor xmlns:xml",
+			input: `<root xmlns:xml="http://www.w3.org/XML/1998/namespace"><t ID="r" z="1" xml:lang="en"/></root>`,
+			path:  "//t",
+			want:  `<t ID="r" z="1" xml:lang="en"></t>`,
+		},
+		{
+			name:  "Process without xmlns:xml declaration",
+			input: `<t ID="r" z="1" xml:lang="en"/>`,
+			want:  `<t ID="r" z="1" xml:lang="en"></t>`,
+		},
+		{
+			name:  "ProcessElement inherited default NS does not sort unprefixed attrs",
+			input: `<env xmlns="urn:z" xmlns:p="urn:a"><t ID="r" p:a="1"/></env>`,
+			path:  "//t",
+			want:  `<t xmlns="urn:z" xmlns:p="urn:a" ID="r" p:a="1"></t>`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := etree.NewDocument()
+			if err := doc.ReadFromString(tc.input); err != nil {
+				t.Fatal(err)
+			}
+			var (
+				got string
+				err error
+			)
+			if tc.path == "" {
+				got, err = ExclusiveCanonicalization{}.ProcessDocument(doc, "")
+			} else {
+				el := doc.FindElement(tc.path)
+				if el == nil {
+					t.Fatal("missing element")
+				}
+				got, err = ExclusiveCanonicalization{}.ProcessElement(el, "")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+			if strings.Contains(got, "xmlns:xml") {
+				t.Fatalf("reserved xml prefix must not be emitted: %q", got)
+			}
+		})
+	}
+}
+
 func TestExclusiveCanonicalizationProcessElementInheritsAncestorNS(t *testing.T) {
 	doc := etree.NewDocument()
 	if err := doc.ReadFromString(`<parent xmlns:foo="urn:foo"><foo:child>text</foo:child></parent>`); err != nil {

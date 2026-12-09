@@ -322,10 +322,10 @@ func TestEnvelopedSignatureProcess(t *testing.T) {
 		doc := "<doc></doc>"
 		Convey("When ProcessDocument is called", func() {
 			envSig := EnvelopedSignature{}
-			_, err := envSig.Process(doc, "")
-			Convey("Then an error occurs", func() {
-				So(err, ShouldNotBeNil)
-				So(err.Error(), ShouldContainSubstring, "signedxml:")
+			got, err := envSig.Process(doc, "")
+			Convey("Then the transform is a no-op", func() {
+				So(err, ShouldBeNil)
+				So(got, ShouldContainSubstring, "doc")
 			})
 		})
 	})

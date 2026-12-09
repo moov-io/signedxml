@@ -285,6 +285,95 @@ func cloneIfSame(orig, doc *etree.Document) *etree.Document {
 	return doc
 }
 
+func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Document, error) {
+	doc := s.xml
+	if referenceRequiresDocumentCopy(ref) {
+		doc = s.xml.Copy()
+	}
+
+	var transforms []*etree.Element
+	if t := ref.SelectElement("Transforms"); t != nil {
+		transforms = t.SelectElements("Transform")
+	}
+
+	sawC14N := false
+	for i, transform := range transforms {
+		if strings.Contains(transform.SelectAttrValue("Algorithm", ""), "c14n") {
+			if sawC14N {
+				return "", nil, fmt.Errorf("signedxml: multiple canonicalization transforms are not supported")
+			}
+			sawC14N = true
+			canonicalXML, err := s.canonicalizeReferencedElement(ref, doc, transform)
+			if err != nil {
+				return "", nil, err
+			}
+			if i == len(transforms)-1 {
+				digest, err := calculateHashFromString(ref, canonicalXML)
+				return digest, doc, err
+			}
+			next := etree.NewDocument()
+			next.ReadSettings.PreserveCData = true
+			if err := next.ReadFromString(canonicalXML); err != nil {
+				return "", nil, err
+			}
+			doc = next
+			continue
+		}
+		var err error
+		doc, err = processTransform(transform, doc, ALL_TRANSFORMS)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+
+	refElement, err := s.findReferencedElement(ref, doc)
+	if err != nil {
+		return "", nil, err
+	}
+	digest, err := calculateHashFromElement(ref, refElement)
+	return digest, doc, err
+}
+
+func (s *signatureData) canonicalizeReferencedElement(ref *etree.Element, doc *etree.Document, transform *etree.Element) (string, error) {
+	refElement, err := s.findReferencedElement(ref, doc)
+	if err != nil {
+		return "", err
+	}
+
+	// Same-document "" and #id URIs omit comments before transforms
+	// (XML DSig Reference Processing Model). WithComments c14n of that
+	// node-set therefore cannot reintroduce original comments. Standalone
+	// CanonicalizationAlgorithm.ProcessElement is unchanged.
+	hashElement := refElement
+	if sameDocumentOmitsComments(ref.SelectAttrValue("URI", "")) &&
+		canonTransformKeepsComments(transform) {
+		work := doc.Copy()
+		hashElement, err = s.findReferencedElement(ref, work)
+		if err != nil {
+			return "", err
+		}
+		stripComments(hashElement)
+	}
+
+	transformAlgoURI := transform.SelectAttrValue("Algorithm", "")
+	canonAlgo, ok := CanonicalizationAlgorithms[transformAlgoURI]
+	if !ok {
+		return "", fmt.Errorf("signedxml: unsupported c14n algorithm: %s", transformAlgoURI)
+	}
+
+	var transformContent string
+	if transform.ChildElements() != nil {
+		tDoc := etree.NewDocument()
+		tDoc.SetRoot(transform.Copy())
+		transformContent, err = tDoc.WriteToString()
+		if err != nil {
+			return "", err
+		}
+	}
+
+	return canonAlgo.ProcessElement(hashElement, transformContent)
+}
+
 func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etree.Document) (outputDoc *etree.Document, err error) {
 	uri := reference.SelectAttrValue("URI", "")
 	uri = strings.Replace(uri, "#", "", 1)
@@ -298,9 +387,193 @@ func (s *signatureData) getReferencedXML(reference *etree.Element, inputDoc *etr
 		return nil, errors.New("signedxml: unable to find refereced xml")
 	}
 
+	algo := firstC14NAlgorithm(reference)
+	var el *etree.Element
+	if c14nIsExclusive(algo) {
+		el, err = withUtilizedNamespaces(e, exclusiveInclusivePrefixes(reference))
+	} else {
+		el, err = withAncestorNamespaces(e)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if el == e {
+		el = e.Copy()
+	}
+	// Inclusive C14N 1.0 authenticates inherited xml:*. Exclusive C14N and
+	// this library's C14N 1.1 path do not, so those attributes stay off the
+	// returned fragment.
+	if c14nInheritsXMLAttrs(algo) {
+		copyAbsentXMLAttrs(e, el)
+	}
 	outputDoc = etree.NewDocument()
-	outputDoc.SetRoot(e.Copy())
+	outputDoc.SetRoot(el)
 	return outputDoc, nil
+}
+
+func firstC14NAlgorithm(ref *etree.Element) string {
+	transforms := ref.SelectElement("Transforms")
+	if transforms == nil {
+		return ""
+	}
+	for _, transform := range transforms.SelectElements("Transform") {
+		algo := transform.SelectAttrValue("Algorithm", "")
+		if strings.Contains(algo, "c14n") {
+			return algo
+		}
+	}
+	return ""
+}
+
+func c14nInheritsXMLAttrs(algo string) bool {
+	if algo == "" {
+		return true
+	}
+	return strings.Contains(algo, "REC-xml-c14n-20010315")
+}
+
+// sameDocumentOmitsComments reports whether XML DSig dereferencing of uri
+// yields a node-set with comments removed. Empty URI and bare-name #id
+// fragments omit comments; an xpointer() fragment keeps them.
+func sameDocumentOmitsComments(uri string) bool {
+	if uri == "" {
+		return true
+	}
+	if !strings.HasPrefix(uri, "#") {
+		return false
+	}
+	frag := uri[1:]
+	return !strings.HasPrefix(strings.ToLower(frag), "xpointer(")
+}
+
+func canonTransformKeepsComments(transform *etree.Element) bool {
+	if transform == nil {
+		return false
+	}
+	return strings.Contains(transform.SelectAttrValue("Algorithm", ""), "WithComments")
+}
+
+func stripComments(el *etree.Element) {
+	kept := el.Child[:0]
+	for _, tok := range el.Child {
+		switch c := tok.(type) {
+		case *etree.Comment:
+			continue
+		case *etree.Element:
+			stripComments(c)
+		}
+		kept = append(kept, tok)
+	}
+	for i := len(kept); i < len(el.Child); i++ {
+		el.Child[i] = nil
+	}
+	el.Child = kept
+}
+
+func c14nIsExclusive(algo string) bool {
+	return strings.Contains(algo, "xml-exc-c14n")
+}
+
+func exclusiveInclusivePrefixes(ref *etree.Element) map[string]struct{} {
+	transforms := ref.SelectElement("Transforms")
+	if transforms == nil {
+		return nil
+	}
+	for _, transform := range transforms.SelectElements("Transform") {
+		algo := transform.SelectAttrValue("Algorithm", "")
+		if !strings.Contains(algo, "xml-exc-c14n") {
+			continue
+		}
+		incl := transform.SelectElement("InclusiveNamespaces")
+		if incl == nil {
+			return nil
+		}
+		set, err := parseInclusivePrefixList(incl.SelectAttrValue("PrefixList", ""))
+		if err != nil {
+			return nil
+		}
+		return set
+	}
+	return nil
+}
+
+func utilizedNamespacePrefixes(el *etree.Element) map[string]struct{} {
+	used := make(map[string]struct{})
+	var walk func(*etree.Element)
+	walk = func(n *etree.Element) {
+		if n.Space != "" {
+			used[n.Space] = struct{}{}
+		} else {
+			used[""] = struct{}{}
+		}
+		for _, attr := range n.Attr {
+			if attr.Space != "" && attr.Space != "xmlns" && attr.Space != "xml" {
+				used[attr.Space] = struct{}{}
+			}
+		}
+		for _, child := range n.ChildElements() {
+			walk(child)
+		}
+	}
+	walk(el)
+	return used
+}
+
+func withUtilizedNamespaces(el *etree.Element, extra map[string]struct{}) (*etree.Element, error) {
+	namespaces := collectAncestorNamespaces(el)
+	if len(namespaces) > maxInScopeNamespaces {
+		return nil, fmt.Errorf("signedxml: exclusive canonicalization exceeded %d in-scope namespaces", maxInScopeNamespaces)
+	}
+	used := utilizedNamespacePrefixes(el)
+	for prefix := range extra {
+		if prefix == "#default" {
+			used[""] = struct{}{}
+			continue
+		}
+		if prefix == "xml" {
+			continue
+		}
+		used[prefix] = struct{}{}
+	}
+	needed := false
+	for prefix := range used {
+		if _, ok := namespaces[prefix]; !ok {
+			continue
+		}
+		space, key := "", "xmlns"
+		if prefix != "" {
+			space, key = "xmlns", prefix
+		}
+		if !hasExactAttr(el, space, key) {
+			needed = true
+			break
+		}
+	}
+	if !needed {
+		return el, nil
+	}
+	out := el.Copy()
+	for prefix := range used {
+		if prefix == "xml" {
+			continue
+		}
+		uri, ok := namespaces[prefix]
+		if !ok {
+			continue
+		}
+		if prefix == "" {
+			if hasExactAttr(out, "", "xmlns") {
+				continue
+			}
+			out.CreateAttr("xmlns", uri)
+		} else {
+			if hasExactAttr(out, "xmlns", prefix) {
+				continue
+			}
+			out.CreateAttr("xmlns:"+prefix, uri)
+		}
+	}
+	return out, nil
 }
 
 // findReferencedElement finds the element referenced by the URI attribute,
@@ -461,29 +734,6 @@ func getDigestAlgorithm(reference *etree.Element) (crypto.Hash, error) {
 	return digestAlgo, nil
 }
 
-func calculateHash(reference *etree.Element, doc *etree.Document) (string, error) {
-	digestAlgo, err := getDigestAlgorithm(reference)
-	if err != nil {
-		return "", err
-	}
-
-	// Use proper C14N canonicalization for the digest calculation.
-	// This is essential for XAdES signatures and any case where the referenced
-	// XML needs proper namespace handling.
-	canon := dsig.MakeC14N10RecCanonicalizer()
-	docBytes, err := canon.Canonicalize(doc.Root())
-	if err != nil {
-		return "", fmt.Errorf("signedxml: canonicalization failed: %w", err)
-	}
-
-	h := digestAlgo.New()
-	h.Write(docBytes)
-	d := h.Sum(nil)
-	calculatedValue := base64.StdEncoding.EncodeToString(d)
-
-	return calculatedValue, nil
-}
-
 // calculateHashFromString calculates the digest of an already-canonicalized XML string.
 // This is used when c14n transforms have been applied and produced a canonical string.
 func calculateHashFromString(reference *etree.Element, xmlString string) (string, error) {
@@ -532,26 +782,17 @@ func calculateHashRaw(reference *etree.Element, doc *etree.Document) (string, er
 // in its original document context. This preserves the element's namespace context
 // which is essential for proper C14N canonicalization with inherited namespaces.
 func calculateHashFromElement(reference *etree.Element, element *etree.Element) (string, error) {
-	digestAlgo, err := getDigestAlgorithm(reference)
-	if err != nil {
-		return "", err
+	// Inclusive C14N 1.0 via ProcessElement, which copies ancestor xmlns*
+	// and xml:* onto a parentless element without replacing local ones.
+	canon, ok := CanonicalizationAlgorithms[dsig.CanonicalXML10RecAlgorithmId.String()]
+	if !ok {
+		return "", errors.New("signedxml: missing inclusive C14N 1.0 algorithm")
 	}
-
-	// Use proper C14N canonicalization for the digest calculation.
-	// The element is still in its original context, so the canonicalizer
-	// can properly resolve inherited namespace declarations.
-	canon := dsig.MakeC14N10RecCanonicalizer()
-	elementBytes, err := canon.Canonicalize(element)
+	canonicalXML, err := canon.ProcessElement(element, "")
 	if err != nil {
 		return "", fmt.Errorf("signedxml: canonicalization failed: %w", err)
 	}
-
-	h := digestAlgo.New()
-	h.Write(elementBytes)
-	d := h.Sum(nil)
-	calculatedValue := base64.StdEncoding.EncodeToString(d)
-
-	return calculatedValue, nil
+	return calculateHashFromString(reference, canonicalXML)
 }
 
 // removeXMLDeclaration searches for and removes the XML declaration processing instruction.

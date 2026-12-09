@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<header>
+ <Error errorMessage="Lorem ipsum"/>
+ <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+  <SignedInfo>
+   <CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+   <SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+   <Reference URI="">
+    <Transforms>
+     <Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+    </Transforms>
+    <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+    <DigestValue>R66/Sid+tFYdFog0cjhSiagTnTZLN6Njs/Y7YZtH1mc=</DigestValue>
+   </Reference>
+  </SignedInfo>
+  <SignatureValue>Hu3Dx2MGgd96BNyZL/ez53jBAYTRaUGC2GYn6x+/5nAhd4rt5pqkQGZUSHBgIzjQ
+OnFndDw7y4fERSeKQaWv5IZZUJbTeWYNKvAKx6L5enHU6hZ3+0D3Y2oiadZ2MWNd
+EJUH6ikmg0piGqwUBKzZ7BFbQEUCEI+ATGtR5xpiGoCJAhL2n5SyJVGeM+uh3khP
+Xcfox8nR9rq7agD+6jv0LKNBZ/TExpJ78LNaFyAak49/AqCU4ZBvwi9UjACZwEv1
+Hab8W96F808xB7gkB38fV7XYy//hD0X/1SQJOB7XPliJRNMBqS71nNxvnWeSqSZb
+k4nX7QwgY+rmI137fVicWQ==</SignatureValue>
+  <KeyInfo>
+   <X509Data>
+    <X509SubjectName>O=mkcert development certificate, OU=ciubaca@ciubaca-virtualbox</X509SubjectName>
+    <X509Certificate>
+     MIIEIzCCAougAwIBAgIRALFwNkFljF+ZCmud9E4f2qwwDQYJKoZIhvcNAQELBQAw
+     cTEeMBwGA1UEChMVbWtjZXJ0IGRldmVsb3BtZW50IENBMSMwIQYDVQQLDBpjaXVi
+     YWNhQGNpdWJhY2EtdmlydHVhbGJveDEqMCgGA1UEAwwhbWtjZXJ0IGNpdWJhY2FA
+     Y2l1YmFjYS12aXJ0dWFsYm94MB4XDTI0MDMzMDE3MzQ0N1oXDTI2MDYzMDE2MzQ0
+     N1owTjEnMCUGA1UEChMebWtjZXJ0IGRldmVsb3BtZW50IGNlcnRpZmljYXRlMSMw
+     IQYDVQQLDBpjaXViYWNhQGNpdWJhY2EtdmlydHVhbGJveDCCASIwDQYJKoZIhvcN
+     AQEBBQADggEPADCCAQoCggEBAM3ULnkltreXP8IYfgeEpBr3whiGIE0sxl6/et4n
+     W66pRL7GyOPuJS/yS/gOAMzBXNSOJtvQKEHKdgLBeD6dQgliTf91dS1XdFCfV1AG
+     ZbsH30NsBhOGKDnkv7oUL55rimn9w7XQFIZXw0JlS485uhfyl9LUx3rBfHPhgIKL
+     AJdL9NS6dahjUE9N9Pt4uNNDYSKorkpSCNL8mfuTVfuItoOoYDEV2pnGX47RZUbl
+     WqXz+39iOrrixpZC0daDQ/91KRgLJhmK8Bbr71nEiYQ2vedzK0asWcKhtxaNm7vq
+     3WTwevOBAEaelqhJnqkesjaNv5UW96SFShhKPvUIgkWVKi8CAwEAAaNZMFcwDgYD
+     VR0PAQH/BAQDAgWgMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB8GA1UdIwQYMBaAFAaP
+     Z2iPXawRUnbE4smLqBI74NFSMA8GA1UdEQQIMAaCBGFuYWYwDQYJKoZIhvcNAQEL
+     BQADggGBAK1HBKUA/wtV6FudPsfSpOCjxdbu9uB2Fa1WSSPdNq+8ItZ/3//WTBTz
+     /AQ3AbI/ASxlvl6OdtRpRSEx1ZveKhP7lMlIHFaFNnQn7L9BdjhECLJnmwDIqG9l
+     HkkWgbI3tEqbm2yPtUH/A96m9PE9Ym0nkn5+/NS8KwF1IdqyyZoNisOJFBKePbKw
+     0llKS+r6dZruXy+8ENj3TFB3/tSspxpZxEy0ktITj4fqS2LRN5E3yTegvU3FYTPz
+     AeDnUGwiI+g/Hevs520vaxQ8/S5DLd/OJ0/GUm0RuNA2foxEMVx7s0tGU3v5Q8wM
+     LJrbBHK/DLPQdd1s53FB+E9JGYgXAkhjyD2QwWK/azVgqbbliSCXFt4azqdzFfld
+     4QWqAO+JfKpjsPyXaT7vn9L9k7+sWaL4PFJ4eshKgv3AFEx7x9530WIKVqS70IWk
+     7z2sIrwNOMXodHMrIvLucJCsPtHF+bfsmzUA3XlLIewrP/pPET/YlR3k+JT1Rf0c
+     5FQNd4ICEg==
+    </X509Certificate>
+   </X509Data>
+   <KeyValue/>
+  </KeyInfo>
+ </Signature>
+</header>

@@ -67,7 +67,8 @@ func (e EnvelopedSignature) processElement(inputXML *etree.Element, transformXML
 		}
 	}
 	if sig == nil {
-		return nil, errors.New("signedxml: unable to find Signature node")
+		// Signature is outside this node-set; the transform is a no-op.
+		return inputXML, nil
 	}
 
 	sigParent := sig.Parent()

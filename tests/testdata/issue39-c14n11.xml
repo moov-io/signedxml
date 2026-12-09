@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<E:Envelope xmlns:E="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <E:Header>
+    <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+      <SignedInfo>
+        <CanonicalizationMethod Algorithm="http://www.w3.org/2006/12/xml-c14n11"/>
+        <SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+        <Reference URI="#Body">
+          <Transforms>
+            <Transform Algorithm="http://www.w3.org/2006/12/xml-c14n11"/>
+          </Transforms>
+          <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+          <DigestValue>ZbiF44uBlcyEW7aKq7+kBgS4q9O2Ytg+HN/o7EPWs0Q=</DigestValue>
+        </Reference>
+      </SignedInfo>
+      <SignatureValue>SQeh7JMOJYMxZr/GDpw4OQ4hkLksxOMG9y8nMSqB4rRaMAKGbjtRJFsD1xkh8j8Fxtn4JVUlt9HTbRi+NKE1N3vAv+jPSvhUGxAFVk7I6Z+0k23m/l5nKEMl0lOc8ZCRqyQB2Z+Qk7yDhhqQjjKgvJ+3GAvmzQDlvDqmCVqIdR2QBSjgk1qds0abY9K9evU7ex8Qt3iAe98bOAiFV1BkXlkXVUd3Rap/pqXk+Ha8dmLcErqxlCS/QSKRAPAVylkRqw8Kn2ZkGeJ0zPmM0W6ONmAuIbh3GXEqHhtZMqUNy2wFj6i/02+yB4M9TqsZSTnS2byn6cTSKUSwWImW5D4OczqZ+qLKLhjAnFUXfPILbdOlZTC7Gsn/X1ziBjeTtrpJpSUZuXhiA3Ykl9QenmBisjFDFX0v68CG6xlPizIEvPPpG38W12Cja680n8UCcMr/9eIIKGYSIcTtfUFLlEe9LwYy/BE4qBX4IVJezPau2OvxZXF6Em67u9xnauA4v0M0C54pyTuknhev80NsXSFSzT4fOBexW5wUQaQ4XL4d+V5oN6JMuR/Tcs4R7SdzRdAkce9BdtjWfJBZQAsdl02CyMsPbywwSW9PidS3e78AhKdJgtBJDMzVFcIn77F+XvNCEz5VkrvbR1SyCm0zlGczEy4ypyBly9+o/lXlERCNQLE=</SignatureValue>
+      <KeyInfo>
+        <X509Data>
+          <X509Certificate>MIIFtTCCA52gAwIBAgIJAMXYnQaOVzIEMA0GCSqGSIb3DQEBBQUAMEUxCzAJBgNVBAYTAkFVMRMwEQYDVQQIEwpTb21lLVN0YXRlMSEwHwYDVQQKExhJbnRlcm5ldCBXaWRnaXRzIFB0eSBMdGQwHhcNMTYxMjEzMjIxNDU4WhcNMTcxMjEzMjIxNDU4WjBFMQswCQYDVQQGEwJBVTETMBEGA1UECBMKU29tZS1TdGF0ZTEhMB8GA1UEChMYSW50ZXJuZXQgV2lkZ2l0cyBQdHkgTHRkMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAq++5R0F9+qrS7NP3Q0UmYWlPNac99AgiS0WWN3TW5ROMfduFTMwaN42g1qfwv6Dj1G7SqyZFvKtF6C9mO/UZi27WVjlzymdHJ8whKoTqjuEKA+sAgOEp4i7Qq75ToRt8qu2GhKmZBGZ1cqWN4SRNsSCIfJJtyQCgmRvpESq0sv4yq4dbhVmiXtILrenkU1i/A6rp6tRGNjOeNVoamGn8NiWurrOJrkYPUJ8Td6lJ0CGWF50aewqcw6KUkrQ6tHPi2TKfWHlQPCmUfY55kL8SqxggWqztrnnTqZBRW6PRYlCeF9R/MZlATKcLe4BO/MSWKIlU0Ry5oEJuhjz4xIdv64PdYQtEiKCsNbXyxgdyx+pMoG4cn54BnTDWL4erEMWy+DnNRi5qNAFr6XF8ggEt1fNqsrYJM0Iw8fEzx5r313F7EXBngADhoD2lvrc24zmOZZPCpD+MF7UQh3Gf8eHxkG549RJXDYrrOga5yQFO8At9MVzlpkdmolhrYmaxyV2LPUNIrV8JUfdeo/QeEHitPnoX5KdSPF8d5TejH3qI6y65YatZk+N3usSGqnR413ONKRNKDJWAwUZr1JmLc2hJv/kksYxaBtc1GLJjNiakDXZf62Cugs/g7aG8mxzli7fNTTUI0HbYh1WOsMvt5aNy7k+5w0BH5bgh+XzjdNnkMccCAwEAAaOBpzCBpDAdBgNVHQ4EFgQU3+VkpxukXURW1YIj5FnoNA4cB84wdQYDVR0jBG4wbIAU3+VkpxukXURW1YIj5FnoNA4cB86hSaRHMEUxCzAJBgNVBAYTAkFVMRMwEQYDVQQIEwpTb21lLVN0YXRlMSEwHwYDVQQKExhJbnRlcm5ldCBXaWRnaXRzIFB0eSBMdGSCCQDF2J0GjlcyBDAMBgNVHRMEBTADAQH/MA0GCSqGSIb3DQEBBQUAA4ICAQAVm/JxGP+a2ZvlfTggY/CsS7BM24gIl9VMRBJPWYNlyUEVc2LblhTPrRsQYvELiXt7dr7+JB+5rhrGHdJXQYGmCin2laIFaPGHi5TJttBJ6nV+zKAyvjho5qru9+b8IOYajp9c6uLZ8tFdc8DNC4KOQoL394wIzNNHzSs6W3YMoh4N4v0dQK6HPqK0Vs7UhCjDlfNGewcBsWBSw7bxVwdOV6wQbEFCddfLL5rzr38751L0/lGCLF7ff0aBSqGlVVdJzJjg6mA07sv7ZP5Vn0AbrKfA/Blo0Bh4LubR/t6mtPsicMbCBoPFA23ORX1aOspS1j1QfYU/+YvMphqmrvmqiTusv2z02/fTz7kZWb9vOb0RA56u3La9HMETeLhikoWDDWWWEC8aO9bMqY6rGXcBlszSb9oaWUv5wLB2CEBzybK4+fS2GUSkp9W00N7wSXVoVcu9PIcpRws81AHDqyt37UbbKpDB/yTQcy98XfpyP85v36Din54iMOqda8RtLC0IQVbShZzfJ5K5TsL4V3KJ21st7jDgykIoZ/RBjqzgPIbi2WNZWq64kJ3DQ+/MsSAUobvruhVcMT3DfEqU44tl343qIpIDwh6wZQMeW7mRPyGGQwK9viItnW47T4Q3vwkAMc696R5AUd1dWMp2u3mcinuuG82ShqQM67fXdmEGiQ==</X509Certificate>
+        </X509Data>
+      </KeyInfo>
+    </Signature>
+  </E:Header>
+  <E:Body id="Body">
+    <m:GetPrice xmlns:m="https://www.w3schools.com/prices">
+      <m:Item>Apples</m:Item>
+    </m:GetPrice>
+  </E:Body>
+</E:Envelope>

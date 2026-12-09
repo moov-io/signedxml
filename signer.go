@@ -119,27 +119,7 @@ func (s *Signer) setDigest() (err error) {
 			continue
 		}
 
-		doc := s.xml
-		if referenceRequiresDocumentCopy(ref) {
-			doc = s.xml.Copy()
-		}
-
-		transforms := ref.SelectElement("Transforms")
-		if transforms != nil {
-			for _, transform := range transforms.SelectElements("Transform") {
-				doc, err = processTransform(transform, doc, ALL_TRANSFORMS)
-				if err != nil {
-					return err
-				}
-			}
-		}
-
-		doc, err := s.getReferencedXML(ref, doc)
-		if err != nil {
-			return err
-		}
-
-		calculatedValue, err := calculateHash(ref, doc)
+		calculatedValue, _, err := s.digestReference(ref)
 		if err != nil {
 			return err
 		}
