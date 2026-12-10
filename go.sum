@@ -10,6 +10,8 @@ github.com/russellhaering/goxmldsig v1.6.1 h1:SB7R5ttvrGIDB2juJAK/i7DQ2Ivr7agG+o
 github.com/russellhaering/goxmldsig v1.6.1/go.mod h1:haZkRcLs9W/Xp989fIjP3BrTdbFQveRF0QNZSYoH09w=
 github.com/sirosfoundation/go-cryptoutil v0.7.2 h1:V6rVKSsaFD3tNL8nVHMSQ0KdRFE9K+XrFf2/yiWGe14=
 github.com/sirosfoundation/go-cryptoutil v0.7.2/go.mod h1:6JWcg/wLtALH2x6Hofa6VYX4b6XKiMNfXAVjp4yv9CA=
+github.com/sirosfoundation/go-cryptoutil v0.9.0 h1:x6PloMSbj5/xAr+aW4i4hhZudWS1m+YNJdkD2K/qkA4=
+github.com/sirosfoundation/go-cryptoutil v0.9.0/go.mod h1:6JWcg/wLtALH2x6Hofa6VYX4b6XKiMNfXAVjp4yv9CA=
 github.com/smarty/assertions v1.15.0 h1:cR//PqUBUiQRakZWqBiFFQ9wb8emQGDb0HeGdqGByCY=
 github.com/smarty/assertions v1.15.0/go.mod h1:yABtdzeQs6l1brC900WlRNwj6ZR55d7B+E8C6HtKdec=
 github.com/smartystreets/goconvey v1.8.1 h1:qGjIddxOk4grTu9JPOU31tVfq3cNdBlNa5sSznIX1xY=
