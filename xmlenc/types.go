@@ -3,6 +3,8 @@ package xmlenc
 import (
 	"encoding/base64"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/beevik/etree"
 )
@@ -497,7 +499,11 @@ func parseEncryptionMethod(elem *etree.Element) (*EncryptionMethod, error) {
 	}
 
 	if ksElem := elem.FindElement("./KeySize"); ksElem != nil {
-		fmt.Sscanf(ksElem.Text(), "%d", &em.KeySize)
+		ks, err := strconv.Atoi(strings.TrimSpace(ksElem.Text()))
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse KeySize: %w", err)
+		}
+		em.KeySize = ks
 	}
 	if opElem := elem.FindElement("./OAEPparams"); opElem != nil {
 		var err error
@@ -672,7 +678,11 @@ func parseKeyDerivationMethod(elem *etree.Element) (*KeyDerivationMethod, error)
 			}
 		}
 		if klElem := paramsElem.FindElement("./KeyLength"); klElem != nil {
-			fmt.Sscanf(klElem.Text(), "%d", &kdm.HKDFParams.KeyLength)
+			kl, err := strconv.Atoi(strings.TrimSpace(klElem.Text()))
+			if err != nil {
+				return nil, fmt.Errorf("failed to parse HKDF KeyLength: %w", err)
+			}
+			kdm.HKDFParams.KeyLength = kl
 		}
 	}
 
