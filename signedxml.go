@@ -694,7 +694,9 @@ func processTransform(transform *etree.Element,
 
 		docOut = etree.NewDocument()
 		docOut.ReadSettings.PreserveCData = true
-		docOut.ReadFromString(docString)
+		if err := docOut.ReadFromString(docString); err != nil {
+			return nil, err
+		}
 	} else {
 		docOut = docIn
 	}
