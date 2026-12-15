@@ -1,270 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797194715298,
+  "lastUpdate": 1797293321723,
   "repoUrl": "https://github.com/moov-io/signedxml",
   "entries": {
     "moov-io/signedxml": [
-      {
-        "commit": {
-          "author": {
-            "name": "renovate[bot]",
-            "username": "renovate[bot]",
-            "email": "29139614+renovate[bot]@users.noreply.github.com"
-          },
-          "committer": {
-            "name": "GitHub",
-            "username": "web-flow",
-            "email": "noreply@github.com"
-          },
-          "id": "ea62baacb44adc34905fb96bb7cede236f786977",
-          "message": "chore(deps): update benchmark-action/github-action-benchmark action to v1.22.2 (#142)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
-          "timestamp": "2026-09-15T19:53:26Z",
-          "url": "https://github.com/moov-io/signedxml/commit/ea62baacb44adc34905fb96bb7cede236f786977"
-        },
-        "date": 1789642017142,
-        "tool": "go",
-        "benches": [
-          {
-            "name": "BenchmarkEncryptElement",
-            "value": 6147,
-            "unit": "ns/op\t    8600 B/op\t      23 allocs/op",
-            "extra": "205402 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkEncryptElement - ns/op",
-            "value": 6147,
-            "unit": "ns/op",
-            "extra": "205402 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkEncryptElement - B/op",
-            "value": 8600,
-            "unit": "B/op",
-            "extra": "205402 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkEncryptElement - allocs/op",
-            "value": 23,
-            "unit": "allocs/op",
-            "extra": "205402 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkDecryptElement",
-            "value": 17099,
-            "unit": "ns/op\t   10400 B/op\t      27 allocs/op",
-            "extra": "71718 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkDecryptElement - ns/op",
-            "value": 17099,
-            "unit": "ns/op",
-            "extra": "71718 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkDecryptElement - B/op",
-            "value": 10400,
-            "unit": "B/op",
-            "extra": "71718 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkDecryptElement - allocs/op",
-            "value": 27,
-            "unit": "allocs/op",
-            "extra": "71718 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519EncryptDecrypt",
-            "value": 191270,
-            "unit": "ns/op\t   24176 B/op\t     118 allocs/op",
-            "extra": "6037 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519EncryptDecrypt - ns/op",
-            "value": 191270,
-            "unit": "ns/op",
-            "extra": "6037 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519EncryptDecrypt - B/op",
-            "value": 24176,
-            "unit": "B/op",
-            "extra": "6037 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519EncryptDecrypt - allocs/op",
-            "value": 118,
-            "unit": "allocs/op",
-            "extra": "6037 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519KeyAgreement",
-            "value": 106223,
-            "unit": "ns/op\t    1617 B/op\t      24 allocs/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519KeyAgreement - ns/op",
-            "value": 106223,
-            "unit": "ns/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519KeyAgreement - B/op",
-            "value": 1617,
-            "unit": "B/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519KeyAgreement - allocs/op",
-            "value": 24,
-            "unit": "allocs/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519WrapKey",
-            "value": 110462,
-            "unit": "ns/op\t    3296 B/op\t      44 allocs/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519WrapKey - ns/op",
-            "value": 110462,
-            "unit": "ns/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519WrapKey - B/op",
-            "value": 3296,
-            "unit": "B/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkX25519WrapKey - allocs/op",
-            "value": 44,
-            "unit": "allocs/op",
-            "extra": "10000 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyWrap",
-            "value": 1227,
-            "unit": "ns/op\t     736 B/op\t       8 allocs/op",
-            "extra": "855079 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyWrap - ns/op",
-            "value": 1227,
-            "unit": "ns/op",
-            "extra": "855079 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyWrap - B/op",
-            "value": 736,
-            "unit": "B/op",
-            "extra": "855079 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyWrap - allocs/op",
-            "value": 8,
-            "unit": "allocs/op",
-            "extra": "855079 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyUnwrap",
-            "value": 1251,
-            "unit": "ns/op\t     720 B/op\t       8 allocs/op",
-            "extra": "879708 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyUnwrap - ns/op",
-            "value": 1251,
-            "unit": "ns/op",
-            "extra": "879708 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyUnwrap - B/op",
-            "value": 720,
-            "unit": "B/op",
-            "extra": "879708 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESKeyUnwrap - allocs/op",
-            "value": 8,
-            "unit": "allocs/op",
-            "extra": "879708 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESGCMEncrypt",
-            "value": 909.4,
-            "unit": "ns/op\t    2448 B/op\t       4 allocs/op",
-            "extra": "1322282 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESGCMEncrypt - ns/op",
-            "value": 909.4,
-            "unit": "ns/op",
-            "extra": "1322282 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESGCMEncrypt - B/op",
-            "value": 2448,
-            "unit": "B/op",
-            "extra": "1322282 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkAESGCMEncrypt - allocs/op",
-            "value": 4,
-            "unit": "allocs/op",
-            "extra": "1322282 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullEncryptionPipeline",
-            "value": 117067,
-            "unit": "ns/op\t   13432 B/op\t     117 allocs/op",
-            "extra": "9855 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullEncryptionPipeline - ns/op",
-            "value": 117067,
-            "unit": "ns/op",
-            "extra": "9855 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullEncryptionPipeline - B/op",
-            "value": 13432,
-            "unit": "B/op",
-            "extra": "9855 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullEncryptionPipeline - allocs/op",
-            "value": 117,
-            "unit": "allocs/op",
-            "extra": "9855 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullDecryptionPipeline",
-            "value": 74010,
-            "unit": "ns/op\t   15176 B/op\t     205 allocs/op",
-            "extra": "16113 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullDecryptionPipeline - ns/op",
-            "value": 74010,
-            "unit": "ns/op",
-            "extra": "16113 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullDecryptionPipeline - B/op",
-            "value": 15176,
-            "unit": "B/op",
-            "extra": "16113 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkW3CFullDecryptionPipeline - allocs/op",
-            "value": 205,
-            "unit": "allocs/op",
-            "extra": "16113 times\n4 procs"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -23580,6 +23318,268 @@ window.BENCHMARK_DATA = {
             "value": 205,
             "unit": "allocs/op",
             "extra": "20018 times\n2 procs"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Allison Piovani",
+            "username": "piovani",
+            "email": "apiovani25@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "a36cd229c5ef86c8764720c25e404e0be8762642",
+          "message": "check parse errors in signedxml and xmlenc (#174)",
+          "timestamp": "2026-12-12T16:27:46Z",
+          "url": "https://github.com/moov-io/signedxml/commit/a36cd229c5ef86c8764720c25e404e0be8762642"
+        },
+        "date": 1797293320868,
+        "tool": "go",
+        "benches": [
+          {
+            "name": "BenchmarkEncryptElement",
+            "value": 3569.5,
+            "unit": "ns/op\t8600 B/op\t23 allocs/op",
+            "extra": "329631 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkEncryptElement - ns/op",
+            "value": 3569.5,
+            "unit": "ns/op",
+            "extra": "329631 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkEncryptElement - B/op",
+            "value": 8600,
+            "unit": "B/op",
+            "extra": "329631 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkEncryptElement - allocs/op",
+            "value": 23,
+            "unit": "allocs/op",
+            "extra": "329631 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkDecryptElement",
+            "value": 11036.5,
+            "unit": "ns/op\t10400 B/op\t27 allocs/op",
+            "extra": "107380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkDecryptElement - ns/op",
+            "value": 11036.5,
+            "unit": "ns/op",
+            "extra": "107380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkDecryptElement - B/op",
+            "value": 10400,
+            "unit": "B/op",
+            "extra": "107380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkDecryptElement - allocs/op",
+            "value": 27,
+            "unit": "allocs/op",
+            "extra": "107380 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519EncryptDecrypt",
+            "value": 122304.5,
+            "unit": "ns/op\t24176 B/op\t118 allocs/op",
+            "extra": "9483 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519EncryptDecrypt - ns/op",
+            "value": 122304.5,
+            "unit": "ns/op",
+            "extra": "9483 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519EncryptDecrypt - B/op",
+            "value": 24176,
+            "unit": "B/op",
+            "extra": "9483 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519EncryptDecrypt - allocs/op",
+            "value": 118,
+            "unit": "allocs/op",
+            "extra": "9483 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519KeyAgreement",
+            "value": 70008,
+            "unit": "ns/op\t1617 B/op\t24 allocs/op",
+            "extra": "17082 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519KeyAgreement - ns/op",
+            "value": 70008,
+            "unit": "ns/op",
+            "extra": "17082 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519KeyAgreement - B/op",
+            "value": 1617,
+            "unit": "B/op",
+            "extra": "17082 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519KeyAgreement - allocs/op",
+            "value": 24,
+            "unit": "allocs/op",
+            "extra": "17082 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519WrapKey",
+            "value": 71122.5,
+            "unit": "ns/op\t3296 B/op\t44 allocs/op",
+            "extra": "16893 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519WrapKey - ns/op",
+            "value": 71122.5,
+            "unit": "ns/op",
+            "extra": "16893 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519WrapKey - B/op",
+            "value": 3296,
+            "unit": "B/op",
+            "extra": "16893 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkX25519WrapKey - allocs/op",
+            "value": 44,
+            "unit": "allocs/op",
+            "extra": "16893 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyWrap",
+            "value": 859.4,
+            "unit": "ns/op\t736 B/op\t8 allocs/op",
+            "extra": "1398361 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyWrap - ns/op",
+            "value": 859.4,
+            "unit": "ns/op",
+            "extra": "1398361 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyWrap - B/op",
+            "value": 736,
+            "unit": "B/op",
+            "extra": "1398361 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyWrap - allocs/op",
+            "value": 8,
+            "unit": "allocs/op",
+            "extra": "1398361 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyUnwrap",
+            "value": 867.25,
+            "unit": "ns/op\t720 B/op\t8 allocs/op",
+            "extra": "1387779 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyUnwrap - ns/op",
+            "value": 867.25,
+            "unit": "ns/op",
+            "extra": "1387779 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyUnwrap - B/op",
+            "value": 720,
+            "unit": "B/op",
+            "extra": "1387779 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESKeyUnwrap - allocs/op",
+            "value": 8,
+            "unit": "allocs/op",
+            "extra": "1387779 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESGCMEncrypt",
+            "value": 707.2,
+            "unit": "ns/op\t2448 B/op\t4 allocs/op",
+            "extra": "1660564 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESGCMEncrypt - ns/op",
+            "value": 707.2,
+            "unit": "ns/op",
+            "extra": "1660564 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESGCMEncrypt - B/op",
+            "value": 2448,
+            "unit": "B/op",
+            "extra": "1660564 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkAESGCMEncrypt - allocs/op",
+            "value": 4,
+            "unit": "allocs/op",
+            "extra": "1660564 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullEncryptionPipeline",
+            "value": 75733,
+            "unit": "ns/op\t13432 B/op\t117 allocs/op",
+            "extra": "15819 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullEncryptionPipeline - ns/op",
+            "value": 75733,
+            "unit": "ns/op",
+            "extra": "15819 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullEncryptionPipeline - B/op",
+            "value": 13432,
+            "unit": "B/op",
+            "extra": "15819 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullEncryptionPipeline - allocs/op",
+            "value": 117,
+            "unit": "allocs/op",
+            "extra": "15819 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullDecryptionPipeline",
+            "value": 49799.5,
+            "unit": "ns/op\t15176 B/op\t205 allocs/op",
+            "extra": "23991 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullDecryptionPipeline - ns/op",
+            "value": 49799.5,
+            "unit": "ns/op",
+            "extra": "23991 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullDecryptionPipeline - B/op",
+            "value": 15176,
+            "unit": "B/op",
+            "extra": "23991 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkW3CFullDecryptionPipeline - allocs/op",
+            "value": 205,
+            "unit": "allocs/op",
+            "extra": "23991 times\n2 procs"
           }
         ]
       }
