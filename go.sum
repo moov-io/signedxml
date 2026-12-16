@@ -18,6 +18,8 @@ github.com/sirosfoundation/go-cryptoutil v0.10.0 h1:zdlxo9cfqB5h9FUjO8Ux5R7grYlZ
 github.com/sirosfoundation/go-cryptoutil v0.10.0/go.mod h1:6JWcg/wLtALH2x6Hofa6VYX4b6XKiMNfXAVjp4yv9CA=
 github.com/sirosfoundation/go-cryptoutil v0.12.0 h1:Bi7zjdzAaDGKwkd1XkaiQOXMAXpIQhH5TugyMuzsh0w=
 github.com/sirosfoundation/go-cryptoutil v0.12.0/go.mod h1:6JWcg/wLtALH2x6Hofa6VYX4b6XKiMNfXAVjp4yv9CA=
+github.com/sirosfoundation/go-cryptoutil v0.13.0 h1:zOeBNH+LAzQbB4Ce80dslMYtn+rc1rQFHjoJo2z1VNg=
+github.com/sirosfoundation/go-cryptoutil v0.13.0/go.mod h1:6JWcg/wLtALH2x6Hofa6VYX4b6XKiMNfXAVjp4yv9CA=
 github.com/smarty/assertions v1.15.0 h1:cR//PqUBUiQRakZWqBiFFQ9wb8emQGDb0HeGdqGByCY=
 github.com/smarty/assertions v1.15.0/go.mod h1:yABtdzeQs6l1brC900WlRNwj6ZR55d7B+E8C6HtKdec=
 github.com/smartystreets/goconvey v1.8.1 h1:qGjIddxOk4grTu9JPOU31tVfq3cNdBlNa5sSznIX1xY=
