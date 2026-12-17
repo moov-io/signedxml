@@ -106,17 +106,21 @@ unwrapped, _ := xmlenc.AESKeyUnwrap(kek, ciphertext)
 
 ### Key Agreement
 
-| Algorithm | URI |
-|-----------|-----|
-| X25519 | `http://www.w3.org/2021/04/xmldsig-more#x25519` |
-| ECDH-ES | `http://www.w3.org/2009/xmlenc11#ECDH-ES` |
+| Algorithm | URI | Support |
+|-----------|-----|---------|
+| X25519 | `http://www.w3.org/2021/04/xmldsig-more#x25519` | yes |
+| ECDH-ES | `http://www.w3.org/2009/xmlenc11#ECDH-ES` | parse/serialize only |
 
 ### Key Derivation
 
-| Algorithm | URI |
-|-----------|-----|
-| HKDF | `http://www.w3.org/2021/04/xmldsig-more#hkdf` |
-| ConcatKDF | `http://www.w3.org/2009/xmlenc11#ConcatKDF` |
+| Algorithm | URI | Support |
+|-----------|-----|---------|
+| HKDF | `http://www.w3.org/2021/04/xmldsig-more#hkdf` | yes |
+| ConcatKDF | `http://www.w3.org/2009/xmlenc11#ConcatKDF` | parse/serialize only |
+
+Key agreement and key derivation work only with X25519 and HKDF. For ECDH-ES and ConcatKDF, the package has the algorithm constants and the XML types. It can parse and write these elements, but it cannot do the key agreement or the key derivation. For `ConcatKDFParams`, parsing and writing keep only `DigestMethod`.
+
+Parsing an `AgreementMethod`, including X25519, can lose data. The parser reads `NamedCurve` as an attribute of `ECKeyValue`, but the writer writes `NamedCurve` as a child element, as XMLDSig 1.1 specifies. So the parser does not read `NamedCurve` from documents that this package or other XMLDSig 1.1 implementations write. The parser also drops `X509Data` in `RecipientKeyInfo`. X25519 decryption does not use the parsed `NamedCurve`.
 
 ## EU eDelivery AS4 2.0 Compatibility
 

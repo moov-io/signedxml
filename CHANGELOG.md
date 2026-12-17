@@ -1,3 +1,40 @@
+## v1.4.6 (Released 2026-12-17)
+
+BUILD
+
+- fix: update module golang.org/x/crypto to v0.62.0 (#176)
+- fix: update module github.com/sirosfoundation/go-cryptoutil to v0.12.0 (#176) and to v0.13.0 (#177)
+
+## v1.4.5 (Released 2026-12-15)
+
+IMPROVEMENTS
+
+- fix: return the XML parse error from a transform in signedxml, instead of ignoring it (#174)
+- fix: reject a KeySize or HKDF KeyLength in xmlenc that is not an integer. Before, non-numeric text was read as 0, and text such as `128abc` was read as 128 (#174)
+
+## v1.4.4 (Released 2026-12-10)
+
+IMPROVEMENTS
+
+- fix: compute reference digests in the namespace context of the element (#170)
+
+BEHAVIOR CHANGES
+
+- A Reference with two or more canonicalization transforms now fails with "signedxml: multiple canonicalization transforms are not supported".
+- The enveloped-signature transform is now a no-op when the node-set has no Signature element. Before, it failed with "signedxml: unable to find Signature node".
+- The references that `ValidateReferences` returns now include namespace declarations from ancestor elements. With inclusive canonicalization, or with no canonicalization transform, the returned reference includes the inherited namespace declarations. With exclusive canonicalization, it includes only the namespaces that the fragment uses, plus the prefixes in an `InclusiveNamespaces` `PrefixList`. With inclusive C14N 1.0, or with no canonicalization transform, the returned reference also includes `xml:*` attributes that the element inherits from its ancestors.
+- Signer digests can change for `#id` references whose element inherits namespace declarations from its ancestors. This can happen with no transforms, with only the enveloped-signature transform, with inclusive C14N 1.0 or 1.1, and with exclusive C14N. Digests can also change when the element inherits `xml:*` attributes, such as `xml:lang`, with no transforms, with only the enveloped-signature transform, or with inclusive C14N 1.0. Documents that signedxml signed before this release for such an element can fail validation.
+- During validation, transforms now run in the order declared in the Reference.
+- For same-document references (`""` or `#id`), a c14n transform with comments now removes comments before the digest is computed.
+
+## v1.4.3 (Released 2026-11-19)
+
+IMPROVEMENTS
+
+- fix: return an error instead of a panic when a digest hash is not available, and when `Sign` uses a signature hash that is not available (#162)
+- fix: remove the RIPEMD-160 digest mapping, which was never registered (#162)
+- docs: fix README examples, algorithm lists, the xmlenc import path, and changelog entries (#163)
+
 ## v1.4.2 (Released 2026-10-26)
 
 IMPROVEMENTS

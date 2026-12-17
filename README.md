@@ -19,7 +19,7 @@ Other packages that provide similar functionality rely on C libraries, which mak
 
 ### Install
 
-This project requires **Go 1.26 or higher**. The current `go.mod` also sets `toolchain go1.27.4`.
+This project requires **Go 1.26 or higher**. For the toolchain version, see `go.mod`.
 
 `go get github.com/moov-io/signedxml`
 
@@ -52,8 +52,8 @@ Runnable examples live in [`examples/`](examples/).
   | http://www.w3.org/2000/09/xmldsig#rsa-sha1 | yes | yes | legacy / SHA-1 |
   | http://www.w3.org/2001/04/xmldsig-more#rsa-md5 | yes | no | legacy; Go's x509 library rejects MD5 signatures |
   | http://www.w3.org/2001/04/xmldsig-more#rsa-md2 | no | no | legacy; not implemented for signing |
-  | http://www.w3.org/2000/09/xmldsig#dsa-sha1 | no | legacy | not implemented for signing |
-  | http://www.w3.org/2000/09/xmldsig#dsa-sha256 | no | legacy | not implemented for signing |
+  | http://www.w3.org/2000/09/xmldsig#dsa-sha1 | no | no | legacy; not implemented for signing or validation |
+  | http://www.w3.org/2000/09/xmldsig#dsa-sha256 | no | no | legacy; not implemented for signing or validation. The standard URI is `http://www.w3.org/2009/xmldsig11#dsa-sha256`, which is not recognized. |
   | http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha1 | no | yes | legacy / SHA-1; not implemented for signing |
   | http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256 | no | yes | not implemented for signing |
   | http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384 | no | yes | not implemented for signing |
@@ -105,7 +105,7 @@ validator.SetSignature(`<Signature></Signature>`)
 ```
 
 #### Generating signed XML
-The input XML must already contain a `Signature` element with the parameters set (except `DigestValue` and `SignatureValue`). By default references are looked up with an `ID` attribute (`ID="doc"` with `URI="#doc"`). Include `KeyInfo/X509Data/X509Certificate` if you want the validator to find the certificate in the document.
+The input XML must already contain a `Signature` element with the parameters set (except `DigestValue` and `SignatureValue`). By default references are looked up with an `ID` attribute (`ID="doc"` with `URI="#doc"`). Include `KeyInfo/X509Data/X509Certificate` if you want the validator to find the certificate in the document. Put the base64 DER certificate in `X509Certificate`, for example with `base64.StdEncoding.EncodeToString(cert.Raw)`. If the `<!-- base64 DER ... -->` placeholder stays in the template, signing succeeds, but validation fails with "a certificate is required, but was not found", unless you set `validator.Certificates`.
 
 Minimal enveloped-signature template:
 
@@ -174,6 +174,17 @@ if err != nil {
     // handle error
 }
 signedXML, err := signer.Sign(privKey)
+```
+
+To validate the Ed25519 signature, use an Ed25519 X.509 certificate. The validator gets the public key from a certificate, not from the raw key. The certificate must contain the public key that matches `privKey`. Put the certificate in `X509Certificate`, or set `validator.Certificates`:
+
+```go
+validator, err := signedxml.NewValidator(signedXML)
+if err != nil {
+    // handle error
+}
+validator.Certificates = []x509.Certificate{*cert} // cert is an Ed25519 X.509 certificate
+refs, err := validator.ValidateReferences()
 ```
 
 #### Implementing custom transforms
