@@ -1,3 +1,9 @@
+## Unreleased
+
+BEHAVIOR CHANGES
+
+- `ValidateReferences` now returns `nil` references when the signature check fails. Before, it returned the references together with the error. The returned references are only valid when the error is `nil`, so callers should always check `err`.
+
 ## v1.4.6 (Released 2026-12-17)
 
 BUILD

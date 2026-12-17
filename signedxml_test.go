@@ -310,7 +310,7 @@ func TestValidate(t *testing.T) {
 					So(err, ShouldNotBeNil)
 					So(err.Error(), ShouldContainSubstring, "signedxml:")
 					t.Logf("%v  - %d", description, len(refs))
-					So(len(refs), ShouldEqual, 1)
+					So(refs, ShouldBeNil)
 				})
 			})
 		}
@@ -615,10 +615,9 @@ func TestValidateDSAReturnsUnsupportedAlgorithm(t *testing.T) {
 			if err.Error() != want {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			// The references are returned only when the digest checks passed and
-			// the error comes from the signature check.
-			if len(refs) != 1 {
-				t.Fatalf("expected 1 reference, got %d", len(refs))
+			// References are not returned when validation fails.
+			if refs != nil {
+				t.Fatalf("expected nil references, got %d", len(refs))
 			}
 		})
 	}
