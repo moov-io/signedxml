@@ -31,3 +31,4 @@ _testmain.go
 /lint-project.sh
 coverage.*
 .golangci-lint-generated.yml
+cover.out

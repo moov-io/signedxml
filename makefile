@@ -10,7 +10,7 @@ endif
 
 .PHONY: clean
 clean:
-	@rm -rf ./bin/ ./tmp/ coverage.txt misspell* staticcheck lint-project.sh
+	@rm -rf ./bin/ ./tmp/ coverage.txt cover.out misspell* staticcheck lint-project.sh
 
 .PHONY: cover-test cover-web
 cover-test:

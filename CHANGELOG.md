@@ -1,3 +1,33 @@
+## v1.4.5 (Released 2026-12-15)
+
+IMPROVEMENTS
+
+- fix: return the XML parse error from a transform in signedxml, instead of ignoring it (#174)
+- fix: reject a KeySize or HKDF KeyLength in xmlenc that is not an integer. Before, non-numeric text was read as 0, and text such as `128abc` was read as 128 (#174)
+
+## v1.4.4 (Released 2026-12-10)
+
+IMPROVEMENTS
+
+- fix: compute reference digests in the namespace context of the element (#170)
+
+BEHAVIOR CHANGES
+
+- A Reference with two or more canonicalization transforms now fails with "signedxml: multiple canonicalization transforms are not supported".
+- The enveloped-signature transform is now a no-op when the node-set has no Signature element. Before, it failed with "signedxml: unable to find Signature node".
+- The references that `ValidateReferences` returns now include namespace declarations from ancestor elements. With inclusive canonicalization, or with no canonicalization transform, the returned reference includes the inherited namespace declarations. With exclusive canonicalization, it includes only the namespaces that the fragment uses, plus the prefixes in an `InclusiveNamespaces` `PrefixList`.
+- Signer digests change for `#id` references whose element inherits namespaces. They now match xmlsec1 and libxml2. This applies to references with no transforms, with only the enveloped-signature transform, with inclusive C14N 1.0 or 1.1, and with exclusive C14N. Documents that signedxml signed before this release for such an element can fail validation.
+- Transforms now run in the order declared in the Reference.
+- For same-document references (`""` or `#id`), a c14n transform with comments now removes comments before the digest is computed.
+
+## v1.4.3 (Released 2026-11-19)
+
+IMPROVEMENTS
+
+- fix: return an error from `Sign` and `ValidateReferences` when a digest or signature hash is not available, instead of a panic (#162)
+- fix: remove the RIPEMD-160 digest mapping, which was never registered (#162)
+- docs: fix README examples, algorithm lists, the xmlenc import path, and changelog entries (#163)
+
 ## v1.4.2 (Released 2026-10-26)
 
 IMPROVEMENTS
