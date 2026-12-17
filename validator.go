@@ -137,6 +137,9 @@ func (v *Validator) SigningCert() x509.Certificate {
 // The references returned contain validated XML from the signature and must be used.
 // Callers that ignore the returned references are vulnerable to XML injection.
 //
+// The returned references are only valid when the returned error is nil. When
+// the error is non-nil, ValidateReferences returns nil references.
+//
 // SignedInfo may contain at most 32 Reference elements, including cid:
 // attachment references. Additional references are rejected before digest
 // or signature checks.
@@ -159,8 +162,11 @@ func (v *Validator) ValidateReferences() ([]string, error) {
 		ref = append(ref, docStr)
 	}
 
-	err = v.validateSignature()
-	return ref, err
+	if err = v.validateSignature(); err != nil {
+		// Do not return references when the signature is not valid.
+		return nil, err
+	}
+	return ref, nil
 }
 
 func (v *Validator) loadValuesFromXML() error {

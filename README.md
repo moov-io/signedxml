@@ -86,7 +86,7 @@ if err != nil {
 // the returned references and keep using the input XML are vulnerable to XML
 // injection and signature wrapping.
 ```
-`ValidateReferences()` verifies the DigestValue and SignatureValue in the xml document, and returns the signed payload(s). If the error value is `nil`, then the signed xml is valid.
+`ValidateReferences()` verifies the DigestValue and SignatureValue in the xml document, and returns the signed payload(s). If the error value is `nil`, then the signed xml is valid. The returned references are only valid when `err` is `nil`; when `err` is non-nil, `refs` is `nil`. Always check `err` before using `refs`.
 
 The x509.Certificate that was successfully used to validate the xml will be available by calling:
 ```go
