@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Document ID="doc"><Amount>100.00</Amount><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#dsa-sha1"/><Reference URI="#doc"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>XA7uLOMRLlt75oI0qFD5dYdcGbBaQuFrVCktEukgDrM=</DigestValue></Reference></SignedInfo><SignatureValue>Obs7QTBZSO7WmTGm0+RIh3MXT+6qZdAm4PMhuAD2jftx2eebfpieIOCooB2jA2wb
+8ovsYee5eb4=</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIEEjCCA8CgAwIBAgIBKjALBglghkgBZQMEAwIwDjEMMAoGA1UEAwwDZHNhMB4X
+DTI2MTIxNzE2MjQ0OFoXDTQ2MTIxMjE2MjQ0OFowDjEMMAoGA1UEAwwDZHNhMIID
+RDCCAjYGByqGSM44BAEwggIpAoIBAQCwGyRfc5SOLlQ/p3997HErpOQK+3If6rjI
+Pmq8f0ysXYWjc4qDUstkLV26R9PMwS+bcO4Scf6v7uX+UU1P96ccNN8NH+Qm8LA6
+J8uKYlvMfEKDwrdN4c+RSgvEnoXG31cbOsOnRTDfTlyP4nia4hDoGIvskb+nu8Qi
+yvNSF5fuhaQkSJ/TMej1nJncsfECY4IFK7POfvLpY2jaWwuwPAzG2MHZM7oJHfrq
+OLQFSFyJV33oU969JBRWVGu+845drYcktccMcURoEigO+O8IrNZBH2L/cKHG4qAM
+G3rHvGo9jDUAaDQp9mEi3YSq721zSWmQSDvTnupGywQg41NxnlvrAh0AtakrNKAm
+HAX9Aq5/Ey+4cnJ7cfUtfYuUw5C3qwKCAQEAqiFVJzywYPm6GFALmefX2oyf4KQj
+fXcDZ8VHAClzcNV1CV37yz/jtwy6DWOsDuFDN3xT7hJyj/kTi4wblejr7n+mxVZK
+kNjmxOItjlMGyWSIdXrIfQj1V621f7TwsoJRJXBh2Bim85A1qve5XuMzLo6gO2p8
+Sfula0BOFXTk/r3EA0el8wt0UR6LrIj7b+6yQ2qzU1mSW+SbaQylbmERKpVY4JPT
+0QnFn3aofx1HYwUbLCEPKo2yqZmtbdwxtcviQrj7cFY4JbymFdesmHU4O1D2FHHZ
+kg2zC8xH49oZnWNs/KvlXUKpKKDZoKfWhvjvx72pDQ9JnwUbcgGUHnSpfgOCAQYA
+AoIBAQCv8sZXMBBeJU4U09ByB3BKnZCKcHv51Gu6X+cnZuAOAjSflcGrfLMzcz5A
+x3bdI0GyXVQ0YyQ8lW15U+kMxM25744OW2MRtq9lvI4VTOwyMVHFqfvVIt03LoE0
+b/6EZStS5NlVS6X7pXnaJG9BWeHgLRVo19xiFeXP+2rhpYduQ6Crml244KNLb2ac
+2kUBh3zZiUSbKMfL5/jlVWiFMrMpLJnKEBZBKoUJ94o5r/SIDgl86i8kVRCC8zsK
+cMUIP+cVw0vktBOufqTSgxnJILGasgzHF74vAi45qw/6NEbBwbeyIk/QEtNEMcMp
+YDpAmJLStxka8+nV6GkntKSimLkzoyEwHzAdBgNVHQ4EFgQU9KWYj5HFvI4DFr31
+am9w9XLw7+YwCwYJYIZIAWUDBAMCAz8AMDwCHHl3VRAsrFolvy99UrYVqX7N+d4I
+KwlFljLo1lACHCa0ugikqCkjrjj5aUhRNz42GaPJdvLMvGa3y54=</X509Certificate></X509Data></KeyInfo></Signature></Document>

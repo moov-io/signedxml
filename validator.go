@@ -250,6 +250,7 @@ func (v *Validator) validateSignature() error {
 	}
 
 	v.signingCert = x509.Certificate{}
+	unsupported := len(v.Certificates) > 0
 	for _, cert := range v.Certificates {
 		var err error
 		if v.cryptoExt != nil {
@@ -260,6 +261,9 @@ func (v *Validator) validateSignature() error {
 		if err == nil {
 			v.signingCert = cert
 			return nil
+		}
+		if !errors.Is(err, x509.ErrUnsupportedAlgorithm) {
+			unsupported = false
 		}
 		// If standard verification failed with "algorithm unimplemented" and we're using
 		// RSA-PSS, try manual verification - this handles certificates with RSA-PSS public keys
@@ -272,8 +276,28 @@ func (v *Validator) validateSignature() error {
 		}
 	}
 
+	// Go's crypto/x509 cannot verify DSA signatures. When every certificate
+	// failed because the algorithm is not supported, report the algorithm as
+	// unsupported instead of a signature mismatch.
+	if uri := dsaAlgorithmURI(v.sigAlgorithm); unsupported && uri != "" {
+		return errors.New("signedxml: Unsupported Algorithm " + uri +
+			" in SignatureMethod")
+	}
+
 	return errors.New("signedxml: Calculated signature does not match the " +
 		"SignatureValue provided")
+}
+
+// dsaAlgorithmURI returns the XML signature URI for a DSA signature
+// algorithm, or an empty string if the algorithm is not DSA.
+func dsaAlgorithmURI(alg x509.SignatureAlgorithm) string {
+	switch alg { //nolint:exhaustive
+	case x509.DSAWithSHA1:
+		return "http://www.w3.org/2000/09/xmldsig#dsa-sha1"
+	case x509.DSAWithSHA256:
+		return "http://www.w3.org/2000/09/xmldsig#dsa-sha256"
+	}
+	return ""
 }
 
 // isECDSAAlgorithm returns true if the algorithm is ECDSA

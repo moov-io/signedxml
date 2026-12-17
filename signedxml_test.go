@@ -568,3 +568,71 @@ func TestValidatorQuotedReferenceURI(t *testing.T) {
 		t.Fatal("expected validation error for quoted Reference URI")
 	}
 }
+
+func loadDSATestCert(t *testing.T) x509.Certificate {
+	t.Helper()
+	pemBytes, err := os.ReadFile("./testdata/dsa.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		t.Fatal("unable to decode testdata/dsa.crt")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *cert
+}
+
+// testdata/dsa-sha1-xmlsec1.xml is a dsa-sha1 signature made with xmlsec1.
+// xmlsec1 verifies it with testdata/dsa.crt:
+//
+//	xmlsec1 --verify --pubkey-cert-pem testdata/dsa.crt --id-attr:ID Document testdata/dsa-sha1-xmlsec1.xml
+func TestValidateDSAReturnsUnsupportedAlgorithm(t *testing.T) {
+	xml, err := os.ReadFile("./testdata/dsa-sha1-xmlsec1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := map[string]string{
+		"dsa-sha1":   string(xml),
+		"dsa-sha256": strings.Replace(string(xml), "http://www.w3.org/2000/09/xmldsig#dsa-sha1", "http://www.w3.org/2000/09/xmldsig#dsa-sha256", 1),
+	}
+	for name, doc := range cases {
+		t.Run(name, func(t *testing.T) {
+			v, err := NewValidator(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v.Certificates = []x509.Certificate{loadDSATestCert(t)}
+			refs, err := v.ValidateReferences()
+			if err == nil {
+				t.Fatal("expected an error for a DSA signature")
+			}
+			want := "signedxml: Unsupported Algorithm http://www.w3.org/2000/09/xmldsig#" + name + " in SignatureMethod"
+			if err.Error() != want {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			// The references are returned only when the digest checks passed and
+			// the error comes from the signature check.
+			if len(refs) != 1 {
+				t.Fatalf("expected 1 reference, got %d", len(refs))
+			}
+		})
+	}
+
+	// A signature algorithm that the library can verify still reports a mismatch.
+	rsaXML, err := os.ReadFile("./testdata/invalid-signature-signature-value.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := NewValidator(string(rsaXML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = v.ValidateReferences(); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("expected a signature mismatch error, got: %v", err)
+	}
+}
