@@ -176,7 +176,7 @@ if err != nil {
 signedXML, err := signer.Sign(privKey)
 ```
 
-To validate the Ed25519 signature, use an Ed25519 X.509 certificate. The validator gets the public key from a certificate, not from the raw key. Put the certificate in `X509Certificate`, or set `validator.Certificates`:
+To validate the Ed25519 signature, use an Ed25519 X.509 certificate. The validator gets the public key from a certificate, not from the raw key. The certificate must contain the public key that matches `privKey`. Put the certificate in `X509Certificate`, or set `validator.Certificates`:
 
 ```go
 validator, err := signedxml.NewValidator(signedXML)
