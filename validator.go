@@ -169,6 +169,61 @@ func (v *Validator) ValidateReferences() ([]string, error) {
 	return ref, nil
 }
 
+// ValidateAllReferences validates every enveloped Signature element in the
+// XML document (for example both a SAML Response signature and nested Assertion
+// signatures). If an explicit signature was assigned via SetSignature, only
+// that signature is validated.
+//
+// The returned references are only valid when the returned error is nil.
+func (v *Validator) ValidateAllReferences() ([]string, error) {
+	if v.signature != nil {
+		return v.ValidateReferences()
+	}
+
+	sigs := v.xml.FindElements("//Signature")
+	if len(sigs) == 0 {
+		return nil, v.parseEnvelopedSignature()
+	}
+
+	callerCerts := v.Certificates
+	defer func() {
+		v.signature = nil
+		v.Certificates = callerCerts
+	}()
+
+	var allRefs []string
+	for _, sig := range sigs {
+		if len(callerCerts) > 0 {
+			v.Certificates = append([]x509.Certificate(nil), callerCerts...)
+		} else {
+			v.Certificates = nil
+			v.loadCertificatesFromElement(sig)
+		}
+		v.signature = sig
+		refs, err := v.ValidateReferences()
+		if err != nil {
+			return nil, err
+		}
+		allRefs = append(allRefs, refs...)
+	}
+	return allRefs, nil
+}
+
+func (v *Validator) loadCertificatesFromElement(el *etree.Element) {
+	if el == nil {
+		return
+	}
+	for _, key := range el.FindElements(".//X509Certificate") {
+		cert, err := v.parseCertificate(key.Text())
+		if err != nil {
+			log.Printf("signedxml: Unable to load certificate: (%s). "+
+				"Looking for another cert.", err)
+		} else {
+			v.Certificates = append(v.Certificates, *cert)
+		}
+	}
+}
+
 func (v *Validator) loadValuesFromXML() error {
 	if v.signature == nil {
 		if err := v.parseEnvelopedSignature(); err != nil {

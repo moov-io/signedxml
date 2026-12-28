@@ -14,6 +14,10 @@ import (
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
+// envelopedSignatureAlgorithmURI is the XML DSig transform URI for removing
+// the enclosing Signature element before computing a reference digest.
+const envelopedSignatureAlgorithmURI = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
+
 // maxReferences caps SignedInfo Reference elements processed during
 // validation and signing. Legitimate SAML/WS-Federation and XAdES
 // documents use a handful of references; this bound rejects adversarial
@@ -159,14 +163,14 @@ func (s *signatureData) parseSignedInfo() error {
 	// value will match up, while preserving existing attributes
 	if s.signedInfo.Space != "" {
 		attr := s.signature.SelectAttr(s.signedInfo.Space)
-		if attr != nil {
+		if attr != nil && !hasExactAttr(s.signedInfo, "xmlns", s.signedInfo.Space) {
 			// Prepend the namespace attribute while keeping existing attributes
 			existingAttrs := s.signedInfo.Attr
 			s.signedInfo.Attr = append([]etree.Attr{*attr}, existingAttrs...)
 		}
 	} else {
 		attr := s.signature.SelectAttr("xmlns")
-		if attr != nil {
+		if attr != nil && !hasExactAttr(s.signedInfo, "", "xmlns") {
 			// Prepend the namespace attribute while keeping existing attributes
 			existingAttrs := s.signedInfo.Attr
 			s.signedInfo.Attr = append([]etree.Attr{*attr}, existingAttrs...)
@@ -285,11 +289,70 @@ func cloneIfSame(orig, doc *etree.Document) *etree.Document {
 	return doc
 }
 
+func elementIndexPath(root, target *etree.Element) ([]int, bool) {
+	if root == nil || target == nil {
+		return nil, false
+	}
+	var rev []int
+	for cur := target; cur != root; {
+		parent := cur.Parent()
+		if parent == nil {
+			return nil, false
+		}
+		idx := -1
+		for i, child := range parent.ChildElements() {
+			if child == cur {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return nil, false
+		}
+		rev = append(rev, idx)
+		cur = parent
+	}
+	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
+		rev[i], rev[j] = rev[j], rev[i]
+	}
+	return rev, true
+}
+
+func elementByIndexPath(root *etree.Element, path []int) *etree.Element {
+	cur := root
+	for _, idx := range path {
+		if cur == nil {
+			return nil
+		}
+		children := cur.ChildElements()
+		if idx < 0 || idx >= len(children) {
+			return nil
+		}
+		cur = children[idx]
+	}
+	return cur
+}
+
+func elementDepth(el *etree.Element) int {
+	depth := 0
+	for cur := el.Parent(); cur != nil; cur = cur.Parent() {
+		depth++
+	}
+	return depth
+}
+
 func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Document, error) {
 	doc := s.xml
 	if referenceRequiresDocumentCopy(ref) {
 		doc = s.xml.Copy()
 	}
+
+	var sigPath []int
+	var hasSigPath bool
+	if s.signature != nil && s.xml != nil && s.xml.Root() != nil {
+		sigPath, hasSigPath = elementIndexPath(s.xml.Root(), s.signature)
+	}
+	treeIntact := true
 
 	var transforms []*etree.Element
 	if t := ref.SelectElement("Transforms"); t != nil {
@@ -298,7 +361,8 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 
 	sawC14N := false
 	for i, transform := range transforms {
-		if strings.Contains(transform.SelectAttrValue("Algorithm", ""), "c14n") {
+		algo := transform.SelectAttrValue("Algorithm", "")
+		if strings.Contains(algo, "c14n") {
 			if sawC14N {
 				return "", nil, fmt.Errorf("signedxml: multiple canonicalization transforms are not supported")
 			}
@@ -317,13 +381,27 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 				return "", nil, err
 			}
 			doc = next
+			treeIntact = false
 			continue
+		}
+		// Remove only the signature currently being processed so sibling and
+		// nested Signature elements remain covered (W3C XML-DSig 6.6.4).
+		if algo == envelopedSignatureAlgorithmURI && hasSigPath && treeIntact {
+			if _, isDefault := CanonicalizationAlgorithms[algo].(EnvelopedSignature); isDefault {
+				sigInDoc := elementByIndexPath(doc.Root(), sigPath)
+				if sigInDoc != nil && sigInDoc.Parent() != nil {
+					sigInDoc.Parent().RemoveChild(sigInDoc)
+				}
+				treeIntact = false
+				continue
+			}
 		}
 		var err error
 		doc, err = processTransform(transform, doc, ALL_TRANSFORMS)
 		if err != nil {
 			return "", nil, err
 		}
+		treeIntact = false
 	}
 
 	refElement, err := s.findReferencedElement(ref, doc)

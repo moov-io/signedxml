@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/beevik/etree"
@@ -69,29 +70,45 @@ func NewSignerFromDoc(doc *etree.Document) (*Signer, error) {
 }
 
 // Sign populates the XML digest and signature based on the parameters present and privateKey given.
+// When multiple enveloped Signature elements are present and SetSignature has not been called,
+// they are signed from deepest (innermost) to shallowest (outermost) so outer digests cover
+// populated inner signatures.
 // SignedInfo may contain at most 32 Reference elements.
 func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 	s.privateKey = privateKey
 
-	if s.signature == nil {
-		if err := s.parseEnvelopedSignature(); err != nil {
+	if s.signature != nil {
+		if err := s.signCurrentSignature(); err != nil {
 			return "", err
 		}
-	}
-	if err := s.parseSignedInfo(); err != nil {
-		return "", err
-	}
-	if err := s.parseSigAlgorithm(); err != nil {
-		return "", err
-	}
-	if err := s.parseCanonAlgorithm(); err != nil {
-		return "", err
-	}
-	if err := s.setDigest(); err != nil {
-		return "", err
-	}
-	if err := s.setSignature(); err != nil {
-		return "", err
+	} else {
+		sigs := s.xml.FindElements("//Signature")
+		switch len(sigs) {
+		case 0:
+			if err := s.parseEnvelopedSignature(); err != nil {
+				return "", err
+			}
+		case 1:
+			s.signature = sigs[0]
+			if err := s.signCurrentSignature(); err != nil {
+				s.signature = nil
+				return "", err
+			}
+		default:
+			ordered := make([]*etree.Element, len(sigs))
+			copy(ordered, sigs)
+			sort.SliceStable(ordered, func(i, j int) bool {
+				return elementDepth(ordered[i]) > elementDepth(ordered[j])
+			})
+			for _, sig := range ordered {
+				s.signature = sig
+				if err := s.signCurrentSignature(); err != nil {
+					s.signature = nil
+					return "", err
+				}
+			}
+			s.signature = nil
+		}
 	}
 
 	xml, err := s.xml.WriteToString()
@@ -99,6 +116,22 @@ func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 		return "", err
 	}
 	return xml, nil
+}
+
+func (s *Signer) signCurrentSignature() error {
+	if err := s.parseSignedInfo(); err != nil {
+		return err
+	}
+	if err := s.parseSigAlgorithm(); err != nil {
+		return err
+	}
+	if err := s.parseCanonAlgorithm(); err != nil {
+		return err
+	}
+	if err := s.setDigest(); err != nil {
+		return err
+	}
+	return s.setSignature()
 }
 
 // SetReferenceIDAttribute set the referenceIDAttribute
