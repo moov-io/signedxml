@@ -14,7 +14,13 @@ BUILD
 
 BEHAVIOR CHANGES
 
-- `ValidateReferences` now returns `nil` references when the signature check fails. Before, it returned the references together with the error. The returned references are only valid when the error is `nil`, so callers should always check `err`.
+- `ValidateReferences` now returns `nil` references when the signature check fails. Before, it returned the references together with the error. The returned references are only valid when the error is `nil`, so callers should always check `err` ([#181](https://github.com/moov-io/signedxml/pull/181)).
+- Report DSA signatures as an unsupported algorithm instead of a signature mismatch ([#179](https://github.com/moov-io/signedxml/pull/179)).
+
+BUILD
+
+- Update github.com/sirosfoundation/go-cryptoutil to v0.14.0 ([#180](https://github.com/moov-io/signedxml/pull/180)).
+- Correct algorithm tables, README examples, and the changelog ([#178](https://github.com/moov-io/signedxml/pull/178)).
 
 ## v1.4.6 (Released 2026-12-17)
 
