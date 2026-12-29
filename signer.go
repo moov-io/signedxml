@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/beevik/etree"
@@ -71,17 +70,20 @@ func NewSignerFromDoc(doc *etree.Document) (*Signer, error) {
 
 // Sign populates the XML digest and signature based on the parameters present and privateKey given.
 // When multiple enveloped Signature elements are present and SetSignature has not been called,
-// they are signed from deepest (innermost) to shallowest (outermost) so outer digests cover
-// populated inner signatures.
+// they are ordered by digest dependencies (with deeper elements preferred when independent) so
+// signatures covering other signatures are computed after the signatures they include.
 // SignedInfo may contain at most 32 Reference elements.
 func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 	s.privateKey = privateKey
 
-	if s.signature != nil {
+	if s.explicitSignature && s.signature != nil {
 		if err := s.signCurrentSignature(); err != nil {
 			return "", err
 		}
 	} else {
+		defer func() {
+			s.signature = nil
+		}()
 		sigs := s.xml.FindElements("//Signature")
 		switch len(sigs) {
 		case 0:
@@ -91,23 +93,19 @@ func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 		case 1:
 			s.signature = sigs[0]
 			if err := s.signCurrentSignature(); err != nil {
-				s.signature = nil
 				return "", err
 			}
 		default:
-			ordered := make([]*etree.Element, len(sigs))
-			copy(ordered, sigs)
-			sort.SliceStable(ordered, func(i, j int) bool {
-				return elementDepth(ordered[i]) > elementDepth(ordered[j])
-			})
+			ordered, err := s.orderSignaturesByDependency(sigs)
+			if err != nil {
+				return "", err
+			}
 			for _, sig := range ordered {
 				s.signature = sig
 				if err := s.signCurrentSignature(); err != nil {
-					s.signature = nil
 					return "", err
 				}
 			}
-			s.signature = nil
 		}
 	}
 
@@ -116,6 +114,77 @@ func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 		return "", err
 	}
 	return xml, nil
+}
+
+// orderSignaturesByDependency returns sigs ordered so that whenever sigs[a] has
+// a Reference whose target element contains sigs[b], sigs[b] is signed before
+// sigs[a]. Independent signatures prefer greater XML depth, then document order.
+func (s *Signer) orderSignaturesByDependency(sigs []*etree.Element) ([]*etree.Element, error) {
+	n := len(sigs)
+	depths := make([]int, n)
+	adj := make([][]int, n)
+	inDegree := make([]int, n)
+	edgeSeen := make([]map[int]struct{}, n)
+	for i := range edgeSeen {
+		edgeSeen[i] = make(map[int]struct{})
+	}
+
+	for a, sig := range sigs {
+		depths[a] = elementDepth(sig)
+		signedInfo := sig.SelectElement("SignedInfo")
+		if signedInfo == nil {
+			return nil, errors.New("signedxml: unable to find SignedInfo element")
+		}
+		references := signedInfo.FindElements("./Reference")
+		if len(references) > maxReferences {
+			return nil, fmt.Errorf("signedxml: SignedInfo contains %d Reference elements, which exceeds the limit of %d", len(references), maxReferences)
+		}
+		for _, ref := range references {
+			uri := ref.SelectAttrValue("URI", "")
+			if strings.HasPrefix(uri, "cid:") {
+				continue
+			}
+			target, err := s.findReferencedElement(ref, s.xml)
+			if err != nil {
+				return nil, err
+			}
+			for b, other := range sigs {
+				if b == a {
+					continue
+				}
+				if isAncestorOrSelf(target, other) {
+					if _, exists := edgeSeen[b][a]; !exists {
+						edgeSeen[b][a] = struct{}{}
+						adj[b] = append(adj[b], a)
+						inDegree[a]++
+					}
+				}
+			}
+		}
+	}
+
+	selected := make([]bool, n)
+	ordered := make([]*etree.Element, 0, n)
+	for len(ordered) < n {
+		best := -1
+		for i := 0; i < n; i++ {
+			if selected[i] || inDegree[i] != 0 {
+				continue
+			}
+			if best < 0 || depths[i] > depths[best] {
+				best = i
+			}
+		}
+		if best < 0 {
+			return nil, errors.New("signedxml: cyclic digest dependency between multiple Signature elements")
+		}
+		selected[best] = true
+		ordered = append(ordered, sigs[best])
+		for _, next := range adj[best] {
+			inDegree[next]--
+		}
+	}
+	return ordered, nil
 }
 
 func (s *Signer) signCurrentSignature() error {
@@ -175,6 +244,11 @@ type P11SignerOpts struct {
 func (o *P11SignerOpts) HashFunc() crypto.Hash { return o.Hash }
 
 func (s *Signer) setSignature() error {
+	sigValueElement := s.signature.SelectElement("SignatureValue")
+	if sigValueElement == nil {
+		return errors.New("signedxml: unable to find SignatureValue")
+	}
+
 	canonSignedInfo, err := s.canonAlgorithm.ProcessElement(s.signedInfo, s.canonTransform)
 	if err != nil {
 		return err
@@ -235,7 +309,6 @@ func (s *Signer) setSignature() error {
 	*/
 
 	b64 := base64.StdEncoding.EncodeToString(signature)
-	sigValueElement := s.signature.SelectElement("SignatureValue")
 	sigValueElement.SetText(b64)
 
 	return nil

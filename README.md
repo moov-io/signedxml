@@ -98,6 +98,8 @@ signedxml does not build a certificate chain or check expiry. Trust is the calle
 - If you do not set `Validator.Certificates`, any self-signed certificate embedded in the XML can be used to validate the signature. After a successful call you **must** check `SigningCert()` against your own trust store.
 - If you do set `Certificates`, only those certificates are tried. A signature produced by a different key fails with "Calculated signature does not match the SignatureValue provided", not a separate "untrusted signer" error.
 
+For documents containing multiple enveloped signatures (for example a SAML Response with signed Assertions), use `ValidateAllSignatures()` or `ValidateAllReferences()`. When `Validator.Certificates` is not set, each signature may be verified by a different embedded certificate, so you **must** verify **every** certificate returned by `SigningCerts()` (or each `ValidatedSignature.SigningCert` paired with its references) against your trust store.
+
 #### Using an external Signature
 If you need to specify an external Signature, you can use the `SetSignature()` function to assign it:
 ```go

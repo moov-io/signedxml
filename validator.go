@@ -77,10 +77,18 @@ func extractRSAPSSPublicKey(certDer []byte) (*rsa.PublicKey, error) {
 	}, nil
 }
 
+// ValidatedSignature holds the validated XML references and the certificate
+// that verified a single Signature element.
+type ValidatedSignature struct {
+	References  []string
+	SigningCert x509.Certificate
+}
+
 // Validator provides options for verifying a signed XML document
 type Validator struct {
 	Certificates []x509.Certificate
 	signingCert  x509.Certificate
+	signingCerts []x509.Certificate
 	cryptoExt    *cryptoutil.Extensions
 	signatureData
 }
@@ -117,14 +125,34 @@ func (v *Validator) SetXML(xml string) error {
 	doc.ReadSettings.PreserveCData = true
 	err := doc.ReadFromString(xml)
 	v.xml = doc
+	if !v.explicitSignature {
+		v.signature = nil
+	}
+	v.signingCert = x509.Certificate{}
+	v.signingCerts = nil
 	return err
 }
 
 // SigningCert returns the certificate, if any, that was used to successfully
 // validate the signature of the XML document. This will be a zero value
 // x509.Certificate before Validator.ValidateReferences is successfully called.
+// For documents validated with ValidateAllReferences or ValidateAllSignatures,
+// use SigningCerts (or ValidatedSignature.SigningCert) to inspect every
+// signing certificate.
 func (v *Validator) SigningCert() x509.Certificate {
 	return v.signingCert
+}
+
+// SigningCerts returns copies of the certificates used to validate each
+// signature in the most recent successful validation call. It returns nil
+// before validation succeeds or after a validation failure.
+func (v *Validator) SigningCerts() []x509.Certificate {
+	if len(v.signingCerts) == 0 {
+		return nil
+	}
+	out := make([]x509.Certificate, len(v.signingCerts))
+	copy(out, v.signingCerts)
+	return out
 }
 
 // ValidateReferences validates the Reference digest values, and the signature value
@@ -144,6 +172,9 @@ func (v *Validator) SigningCert() x509.Certificate {
 // attachment references. Additional references are rejected before digest
 // or signature checks.
 func (v *Validator) ValidateReferences() ([]string, error) {
+	v.signingCert = x509.Certificate{}
+	v.signingCerts = nil
+
 	if err := v.loadValuesFromXML(); err != nil {
 		return nil, err
 	}
@@ -166,18 +197,31 @@ func (v *Validator) ValidateReferences() ([]string, error) {
 		// Do not return references when the signature is not valid.
 		return nil, err
 	}
+	v.signingCerts = []x509.Certificate{v.signingCert}
 	return ref, nil
 }
 
-// ValidateAllReferences validates every enveloped Signature element in the
-// XML document (for example both a SAML Response signature and nested Assertion
-// signatures). If an explicit signature was assigned via SetSignature, only
-// that signature is validated.
+// ValidateAllSignatures validates every enveloped Signature element in the XML
+// document and returns each signature's validated references paired with the
+// certificate that verified it. If an explicit signature was assigned via
+// SetSignature, only that signature is validated.
 //
-// The returned references are only valid when the returned error is nil.
-func (v *Validator) ValidateAllReferences() ([]string, error) {
-	if v.signature != nil {
-		return v.ValidateReferences()
+// When Validator.Certificates is not set, each signature may be verified by a
+// different embedded certificate; callers must verify every returned SigningCert
+// against their trust store.
+//
+// On error, both the returned slice and v.SigningCert()/v.SigningCerts() are
+// cleared.
+func (v *Validator) ValidateAllSignatures() ([]ValidatedSignature, error) {
+	v.signingCert = x509.Certificate{}
+	v.signingCerts = nil
+
+	if v.explicitSignature && v.signature != nil {
+		refs, err := v.ValidateReferences()
+		if err != nil {
+			return nil, err
+		}
+		return []ValidatedSignature{{References: refs, SigningCert: v.signingCert}}, nil
 	}
 
 	sigs := v.xml.FindElements("//Signature")
@@ -191,7 +235,8 @@ func (v *Validator) ValidateAllReferences() ([]string, error) {
 		v.Certificates = callerCerts
 	}()
 
-	var allRefs []string
+	results := make([]ValidatedSignature, 0, len(sigs))
+	certs := make([]x509.Certificate, 0, len(sigs))
 	for _, sig := range sigs {
 		if len(callerCerts) > 0 {
 			v.Certificates = append([]x509.Certificate(nil), callerCerts...)
@@ -202,9 +247,39 @@ func (v *Validator) ValidateAllReferences() ([]string, error) {
 		v.signature = sig
 		refs, err := v.ValidateReferences()
 		if err != nil {
+			v.signingCert = x509.Certificate{}
+			v.signingCerts = nil
 			return nil, err
 		}
-		allRefs = append(allRefs, refs...)
+		results = append(results, ValidatedSignature{
+			References:  refs,
+			SigningCert: v.signingCert,
+		})
+		certs = append(certs, v.signingCert)
+	}
+	v.signingCerts = certs
+	v.signingCert = certs[len(certs)-1]
+	return results, nil
+}
+
+// ValidateAllReferences validates every enveloped Signature element in the
+// XML document (for example both a SAML Response signature and nested Assertion
+// signatures). If an explicit signature was assigned via SetSignature, only
+// that signature is validated.
+//
+// When Validator.Certificates is not set, callers must verify every certificate
+// returned by SigningCerts() (or use ValidateAllSignatures() to inspect each
+// signature's certificate alongside its references) against their trust store.
+//
+// The returned references are only valid when the returned error is nil.
+func (v *Validator) ValidateAllReferences() ([]string, error) {
+	results, err := v.ValidateAllSignatures()
+	if err != nil {
+		return nil, err
+	}
+	var allRefs []string
+	for _, res := range results {
+		allRefs = append(allRefs, res.References...)
 	}
 	return allRefs, nil
 }

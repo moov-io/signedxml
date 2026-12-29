@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -290,5 +291,294 @@ func TestMultiSignature_ValidateAllReferencesOnTestdataSAML(t *testing.T) {
 	}
 	if len(refs) != 2 {
 		t.Fatalf("got %d validated references, want 2", len(refs))
+	}
+}
+
+type identityTransform struct{}
+
+func (identityTransform) ProcessElement(inputXML *etree.Element, _ string) (string, error) {
+	doc := etree.NewDocument()
+	doc.SetRoot(inputXML.Copy())
+	return doc.WriteToString()
+}
+
+func (identityTransform) ProcessDocument(doc *etree.Document, _ string) (string, error) {
+	return doc.WriteToString()
+}
+
+func (identityTransform) Process(inputXML string, _ string) (string, error) {
+	return inputXML, nil
+}
+
+func TestMultiSignature_PrecedingIdentityTransformPreservesSignatureTarget(t *testing.T) {
+	const identityURI = "urn:example:identity-transform"
+	CanonicalizationAlgorithms[identityURI] = identityTransform{}
+	t.Cleanup(func() {
+		delete(CanonicalizationAlgorithms, identityURI)
+	})
+
+	priv, cert, certB64 := generateTestCertAndKey(t, "multi-sig-identity")
+	tpl := buildDualSignedSAMLResponse(certB64)
+	tpl = strings.ReplaceAll(
+		tpl,
+		`<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>`,
+		`<ds:Transform Algorithm="`+identityURI+`"/><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>`,
+	)
+
+	signer, err := NewSigner(tpl)
+	if err != nil {
+		t.Fatalf("NewSigner: %v", err)
+	}
+	signed, err := signer.Sign(priv)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	validator, err := NewValidator(signed)
+	if err != nil {
+		t.Fatalf("NewValidator: %v", err)
+	}
+	validator.Certificates = []x509.Certificate{*cert}
+	refs, err := validator.ValidateAllReferences()
+	if err != nil {
+		t.Fatalf("ValidateAllReferences: %v", err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("got %d refs, want 2", len(refs))
+	}
+}
+
+func TestMultiSignature_PointerEnvelopedSignatureTransform(t *testing.T) {
+	prev := CanonicalizationAlgorithms[envelopedSignatureAlgorithmURI]
+	CanonicalizationAlgorithms[envelopedSignatureAlgorithmURI] = &EnvelopedSignature{}
+	t.Cleanup(func() {
+		CanonicalizationAlgorithms[envelopedSignatureAlgorithmURI] = prev
+	})
+
+	priv, cert, certB64 := generateTestCertAndKey(t, "multi-sig-ptr")
+	signer, err := NewSigner(buildDualSignedSAMLResponse(certB64))
+	if err != nil {
+		t.Fatalf("NewSigner: %v", err)
+	}
+	signed, err := signer.Sign(priv)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	validator, err := NewValidator(signed)
+	if err != nil {
+		t.Fatalf("NewValidator: %v", err)
+	}
+	validator.Certificates = []x509.Certificate{*cert}
+	refs, err := validator.ValidateAllReferences()
+	if err != nil {
+		t.Fatalf("ValidateAllReferences: %v", err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("got %d refs, want 2", len(refs))
+	}
+}
+
+func TestMultiSignature_SameDepthDependencyOrdering(t *testing.T) {
+	priv, cert, certB64 := generateTestCertAndKey(t, "multi-sig-deps")
+	template := fmt.Sprintf(
+		`<root ID="r"><holder>%s</holder><item ID="i">%s</item></root>`,
+		signatureTemplate("r", certB64),
+		signatureTemplate("i", certB64),
+	)
+
+	signer, err := NewSigner(template)
+	if err != nil {
+		t.Fatalf("NewSigner: %v", err)
+	}
+	signed, err := signer.Sign(priv)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	validator, err := NewValidator(signed)
+	if err != nil {
+		t.Fatalf("NewValidator: %v", err)
+	}
+	validator.Certificates = []x509.Certificate{*cert}
+	refs, err := validator.ValidateAllReferences()
+	if err != nil {
+		t.Fatalf("ValidateAllReferences: %v", err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("got %d refs, want 2", len(refs))
+	}
+}
+
+func TestMultiSignature_CyclicDependencyRejected(t *testing.T) {
+	priv, _, certB64 := generateTestCertAndKey(t, "multi-sig-cycle")
+	template := fmt.Sprintf(
+		`<root ID="r">%s%s</root>`,
+		signatureTemplate("r", certB64),
+		signatureTemplate("r", certB64),
+	)
+
+	signer, err := NewSigner(template)
+	if err != nil {
+		t.Fatalf("NewSigner: %v", err)
+	}
+	if _, err := signer.Sign(priv); err == nil {
+		t.Fatal("expected cyclic dependency error, got nil")
+	} else if !strings.Contains(err.Error(), "cyclic digest dependency") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestMultiSignature_MissingSignatureValueReturnsError(t *testing.T) {
+	priv, _, certB64 := generateTestCertAndKey(t, "multi-sig-missing-val")
+	inner := strings.Replace(signatureTemplate("_assert1", certB64), "<ds:SignatureValue></ds:SignatureValue>", "", 1)
+	template := fmt.Sprintf(
+		`<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_resp1" Version="2.0">`+
+			`%s<saml:Assertion ID="_assert1" Version="2.0">%s</saml:Assertion></samlp:Response>`,
+		signatureTemplate("_resp1", certB64),
+		inner,
+	)
+
+	signer, err := NewSigner(template)
+	if err != nil {
+		t.Fatalf("NewSigner: %v", err)
+	}
+	if _, err := signer.Sign(priv); err == nil {
+		t.Fatal("expected error for missing SignatureValue, got nil")
+	} else if !strings.Contains(err.Error(), "SignatureValue") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestMultiSignature_CachedDiscoveryDoesNotSuppressRediscovery(t *testing.T) {
+	priv, cert, certB64 := generateTestCertAndKey(t, "multi-sig-cache")
+	signer, err := NewSigner(buildDualSignedSAMLResponse(certB64))
+	if err != nil {
+		t.Fatalf("NewSigner: %v", err)
+	}
+	signed, err := signer.Sign(priv)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	// Validator: calling ValidateReferences first must not restrict a subsequent ValidateAllReferences.
+	validator, err := NewValidator(signed)
+	if err != nil {
+		t.Fatalf("NewValidator: %v", err)
+	}
+	validator.Certificates = []x509.Certificate{*cert}
+	if _, err := validator.ValidateReferences(); err != nil {
+		t.Fatalf("ValidateReferences: %v", err)
+	}
+	allRefs, err := validator.ValidateAllReferences()
+	if err != nil {
+		t.Fatalf("ValidateAllReferences after ValidateReferences: %v", err)
+	}
+	if len(allRefs) != 2 {
+		t.Fatalf("got %d refs after prior ValidateReferences, want 2", len(allRefs))
+	}
+
+	// Signer: signing a single-signature doc via NewSignerFromDoc must not suppress
+	// discovering a second signature added later to the same doc.
+	doc := etree.NewDocument()
+	if err := doc.ReadFromString(fmt.Sprintf(`<root><a ID="a">%s</a></root>`, signatureTemplate("a", certB64))); err != nil {
+		t.Fatalf("ReadFromString: %v", err)
+	}
+	s, err := NewSignerFromDoc(doc)
+	if err != nil {
+		t.Fatalf("NewSignerFromDoc: %v", err)
+	}
+	if _, err := s.Sign(priv); err != nil {
+		t.Fatalf("first Sign: %v", err)
+	}
+
+	bDoc := etree.NewDocument()
+	if err := bDoc.ReadFromString(fmt.Sprintf(`<b ID="b">%s</b>`, signatureTemplate("b", certB64))); err != nil {
+		t.Fatalf("ReadFromString b: %v", err)
+	}
+	doc.Root().AddChild(bDoc.Root())
+
+	resigned, err := s.Sign(priv)
+	if err != nil {
+		t.Fatalf("second Sign: %v", err)
+	}
+	v2, err := NewValidator(resigned)
+	if err != nil {
+		t.Fatalf("NewValidator (resigned): %v", err)
+	}
+	v2.Certificates = []x509.Certificate{*cert}
+	refs, err := v2.ValidateAllReferences()
+	if err != nil {
+		t.Fatalf("ValidateAllReferences (resigned): %v", err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("got %d refs after re-signing doc with added signature, want 2", len(refs))
+	}
+}
+
+func TestMultiSignature_PerSignatureCertsAndStaleCertCleanup(t *testing.T) {
+	privA, certA, certAB64 := generateTestCertAndKey(t, "signer-a")
+	privB, certB, certBB64 := generateTestCertAndKey(t, "signer-b")
+
+	docA, err := NewSigner(fmt.Sprintf(`<a ID="a">%s</a>`, signatureTemplate("a", certAB64)))
+	if err != nil {
+		t.Fatalf("NewSigner A: %v", err)
+	}
+	signedA, err := docA.Sign(privA)
+	if err != nil {
+		t.Fatalf("Sign A: %v", err)
+	}
+
+	docB, err := NewSigner(fmt.Sprintf(`<b ID="b">%s</b>`, signatureTemplate("b", certBB64)))
+	if err != nil {
+		t.Fatalf("NewSigner B: %v", err)
+	}
+	signedB, err := docB.Sign(privB)
+	if err != nil {
+		t.Fatalf("Sign B: %v", err)
+	}
+
+	combined := `<root>` + signedA + signedB + `</root>`
+	validator, err := NewValidator(combined)
+	if err != nil {
+		t.Fatalf("NewValidator: %v", err)
+	}
+	results, err := validator.ValidateAllSignatures()
+	if err != nil {
+		t.Fatalf("ValidateAllSignatures: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("got %d ValidatedSignature entries, want 2", len(results))
+	}
+	if !results[0].SigningCert.Equal(certA) {
+		t.Errorf("first signature cert mismatch: got %q, want %q", results[0].SigningCert.Subject.CommonName, certA.Subject.CommonName)
+	}
+	if !results[1].SigningCert.Equal(certB) {
+		t.Errorf("second signature cert mismatch: got %q, want %q", results[1].SigningCert.Subject.CommonName, certB.Subject.CommonName)
+	}
+	certs := validator.SigningCerts()
+	if len(certs) != 2 || !certs[0].Equal(certA) || !certs[1].Equal(certB) {
+		t.Fatalf("SigningCerts mismatch: got %d certs", len(certs))
+	}
+
+	// If the second signature fails before validateSignature (missing DigestValue),
+	// both SigningCert and SigningCerts must be cleared.
+	badDoc := etree.NewDocument()
+	if err := badDoc.ReadFromString(combined); err != nil {
+		t.Fatalf("parse combined: %v", err)
+	}
+	sigs := badDoc.FindElements("//Signature")
+	ref := sigs[1].FindElement("./SignedInfo/Reference")
+	ref.RemoveChild(ref.SelectElement("DigestValue"))
+
+	badValidator := NewValidatorFromDoc(badDoc)
+	if _, err := badValidator.ValidateAllReferences(); err == nil {
+		t.Fatal("expected error for missing DigestValue in second signature, got nil")
+	}
+	if !reflect.ValueOf(badValidator.SigningCert()).IsZero() {
+		t.Fatal("expected SigningCert to be cleared after failed ValidateAllReferences")
+	}
+	if badValidator.SigningCerts() != nil {
+		t.Fatalf("expected SigningCerts to be nil after failure, got %d", len(badValidator.SigningCerts()))
 	}
 }
