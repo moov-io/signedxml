@@ -224,9 +224,11 @@ func (v *Validator) ValidateAllSignatures() ([]ValidatedSignature, error) {
 		return []ValidatedSignature{{References: refs, SigningCert: v.signingCert}}, nil
 	}
 
-	sigs := v.xml.FindElements("//Signature")
+	sigs := v.envelopedSignatures()
 	if len(sigs) == 0 {
-		return nil, v.parseEnvelopedSignature()
+		return nil, errors.New("signedxml: Unable to find a unique signature element " +
+			"in the xml document. The signature must either be enveloped in the " +
+			"xml doc or assigned with SetSignature")
 	}
 
 	callerCerts := v.Certificates

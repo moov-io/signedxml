@@ -69,56 +69,101 @@ func NewSignerFromDoc(doc *etree.Document) (*Signer, error) {
 }
 
 // Sign populates the XML digest and signature based on the parameters present and privateKey given.
-// When multiple enveloped Signature elements are present and SetSignature has not been called,
-// they are ordered by digest dependencies (with deeper elements preferred when independent) so
-// signatures covering other signatures are computed after the signatures they include.
+// When SetSignature has not been called, Sign signs only the first enveloped Signature element
+// and leaves any other Signature elements untouched. Use SignAll to sign multiple enveloped
+// XML-DSig Signature elements in dependency order.
 // SignedInfo may contain at most 32 Reference elements.
 func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 	s.privateKey = privateKey
 
-	if s.explicitSignature && s.signature != nil {
-		if err := s.signCurrentSignature(); err != nil {
+	if !s.explicitSignature || s.signature == nil {
+		if err := s.parseEnvelopedSignature(); err != nil {
 			return "", err
 		}
-	} else {
 		defer func() {
 			s.signature = nil
 		}()
-		sigs := s.xml.FindElements("//Signature")
-		switch len(sigs) {
-		case 0:
-			if err := s.parseEnvelopedSignature(); err != nil {
-				return "", err
-			}
-		case 1:
-			s.signature = sigs[0]
-			if err := s.signCurrentSignature(); err != nil {
-				return "", err
-			}
-		default:
-			ordered, err := s.orderSignaturesByDependency(sigs)
-			if err != nil {
-				return "", err
-			}
-			for _, sig := range ordered {
-				s.signature = sig
-				if err := s.signCurrentSignature(); err != nil {
-					return "", err
-				}
-			}
+	}
+	if err := s.signCurrentSignature(); err != nil {
+		return "", err
+	}
+	return s.writeSigned()
+}
+
+// SignAll populates the XML digest and signature for every enveloped Signature element in the
+// XML-DSig namespace (http://www.w3.org/2000/09/xmldsig#), including Signature elements that
+// already contain a SignatureValue. Signatures are ordered by digest dependencies (with deeper
+// elements preferred when independent) so signatures covering other signatures are computed
+// after the signatures they include.
+//
+// If an explicit signature was assigned via SetSignature, only that signature is signed.
+// SignedInfo may contain at most 32 Reference elements per signature.
+func (s *Signer) SignAll(privateKey crypto.Signer) (string, error) {
+	if s.explicitSignature && s.signature != nil {
+		return s.Sign(privateKey)
+	}
+	s.privateKey = privateKey
+
+	sigs := s.envelopedSignatures()
+	if len(sigs) == 0 {
+		return s.Sign(privateKey)
+	}
+	defer func() {
+		s.signature = nil
+	}()
+
+	ordered := sigs
+	if len(sigs) > 1 {
+		var err error
+		ordered, err = s.orderSignaturesByDependency(sigs)
+		if err != nil {
+			return "", err
 		}
 	}
+	for _, sig := range ordered {
+		s.signature = sig
+		if err := s.signCurrentSignature(); err != nil {
+			return "", err
+		}
+	}
+	return s.writeSigned()
+}
 
+func (s *Signer) writeSigned() (string, error) {
 	xml, err := s.xml.WriteToString()
 	if err != nil {
 		return "", err
 	}
-	return xml, nil
+	// Escape raw carriage returns so XML parsers preserve CR characters that
+	// were included in canonicalized digests as &#xD;.
+	return strings.ReplaceAll(xml, "\r", "&#xD;"), nil
+}
+
+// targetMutatedBySigning reports whether signing sig changes any content
+// covered by target. It returns true when target contains sig, or when target
+// overlaps sig's SignedInfo or SignatureValue subtree. Unchanged descendants
+// such as KeyInfo or Object do not create dependencies.
+func targetMutatedBySigning(target, sig *etree.Element) bool {
+	if isAncestorOrSelf(target, sig) {
+		return true
+	}
+	if !isAncestorOrSelf(sig, target) {
+		return false
+	}
+	for _, tag := range []string{"SignedInfo", "SignatureValue"} {
+		if el := sig.SelectElement(tag); el != nil {
+			if isAncestorOrSelf(target, el) || isAncestorOrSelf(el, target) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // orderSignaturesByDependency returns sigs ordered so that whenever sigs[a] has
-// a Reference whose target element contains sigs[b], sigs[b] is signed before
-// sigs[a]. Independent signatures prefer greater XML depth, then document order.
+// a Reference whose target element is mutated while signing sigs[b], sigs[b] is
+// signed before sigs[a]. Independent signatures prefer greater XML depth, then
+// document order.
 func (s *Signer) orderSignaturesByDependency(sigs []*etree.Element) ([]*etree.Element, error) {
 	n := len(sigs)
 	depths := make([]int, n)
@@ -152,7 +197,7 @@ func (s *Signer) orderSignaturesByDependency(sigs []*etree.Element) ([]*etree.El
 				if b == a {
 					continue
 				}
-				if isAncestorOrSelf(target, other) {
+				if targetMutatedBySigning(target, other) {
 					if _, exists := edgeSeen[b][a]; !exists {
 						edgeSeen[b][a] = struct{}{}
 						adj[b] = append(adj[b], a)

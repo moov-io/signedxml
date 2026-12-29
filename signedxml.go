@@ -153,7 +153,24 @@ func (s *signatureData) SetSignature(sig string) error {
 	return nil
 }
 
+func (s *signatureData) envelopedSignatures() []*etree.Element {
+	if s.xml == nil {
+		return nil
+	}
+	var sigs []*etree.Element
+	for _, sig := range s.xml.FindElements("//Signature") {
+		if sig.NamespaceURI() == dsig.Namespace {
+			sigs = append(sigs, sig)
+		}
+	}
+	return sigs
+}
+
 func (s *signatureData) parseEnvelopedSignature() error {
+	if sigs := s.envelopedSignatures(); len(sigs) > 0 {
+		s.signature = sigs[0]
+		return nil
+	}
 	sig := s.xml.FindElement("//Signature")
 	if sig != nil {
 		s.signature = sig
@@ -447,6 +464,7 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 	}
 
 	sawC14N := false
+	removedCurrent := false
 	for i, transform := range transforms {
 		algo := transform.SelectAttrValue("Algorithm", "")
 		if strings.Contains(algo, "c14n") {
@@ -477,10 +495,14 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 		// Remove only the signature currently being processed so sibling and
 		// nested Signature elements remain covered (W3C XML-DSig 6.6.4).
 		if algo == envelopedSignatureAlgorithmURI && hasSigPath && isDefaultEnvelopedSignature(CanonicalizationAlgorithms[algo]) {
+			if removedCurrent {
+				continue
+			}
 			if treeIntact {
 				sigInDoc := elementByIndexPath(doc.Root(), sigPath)
 				if sigInDoc != nil && sigInDoc.Parent() != nil {
 					sigInDoc.Parent().RemoveChild(sigInDoc)
+					removedCurrent = true
 				}
 				treeIntact = false
 				continue
@@ -490,6 +512,7 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 					if sigInDoc.Parent() != nil {
 						sigInDoc.Parent().RemoveChild(sigInDoc)
 					}
+					removedCurrent = true
 					continue
 				}
 				if !sigInsideRef || doc.FindElement("//Signature") == nil {
