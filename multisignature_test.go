@@ -671,46 +671,111 @@ func TestMultiSignature_SignIgnoresUnrelatedSignatureElement(t *testing.T) {
 func TestMultiSignature_CarriageReturnRoundTrip(t *testing.T) {
 	key, cert, certB64 := generateTestCertAndKey(t, "cr-roundtrip")
 
-	// Single signature
-	singleTpl := `<Doc ID="r">` + signatureTemplate("r", certB64) + `<Note>line 1&#xD;&#xA;line 2</Note></Doc>`
-	s, err := NewSigner(singleTpl)
+	cases := []struct {
+		name     string
+		template string
+		check    func(t *testing.T, signed string)
+	}{
+		{
+			name:     "escaped CR in text",
+			template: `<Doc ID="r">` + signatureTemplate("r", certB64) + `<Note>line 1&#xD;&#xA;line 2</Note></Doc>`,
+		},
+		{
+			name:     "escaped CR in attribute",
+			template: `<Doc ID="r" note="line 1&#xD;&#xA;line 2">` + signatureTemplate("r", certB64) + `<Note>ok</Note></Doc>`,
+		},
+		{
+			name:     "raw CRLF in text",
+			template: `<Doc ID="r">` + signatureTemplate("r", certB64) + "<Note>line 1\r\nline 2</Note></Doc>",
+		},
+		{
+			name:     "raw CRLF in comment",
+			template: `<Doc ID="r">` + signatureTemplate("r", certB64) + "<!-- line 1\r\nline 2 --><Note>ok</Note></Doc>",
+			check: func(t *testing.T, signed string) {
+				t.Helper()
+				if strings.Contains(signed, "<!-- line 1&#xD;") {
+					t.Fatalf("comment must not contain literal &#xD; entity: %s", signed)
+				}
+			},
+		},
+		{
+			name:     "raw CRLF in processing instruction",
+			template: `<Doc ID="r">` + signatureTemplate("r", certB64) + "<?pi line1\r\nline2?><Note>ok</Note></Doc>",
+		},
+		{
+			name:     "raw CRLF in CDATA",
+			template: `<Doc ID="r">` + signatureTemplate("r", certB64) + "<Note><![CDATA[line 1\r\nline 2]]></Note></Doc>",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := NewSigner(tc.template)
+			if err != nil {
+				t.Fatalf("NewSigner: %v", err)
+			}
+			out, err := s.Sign(key)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			if tc.check != nil {
+				tc.check(t, out)
+			}
+			v, err := NewValidator(out)
+			if err != nil {
+				t.Fatalf("NewValidator: %v", err)
+			}
+			v.Certificates = []x509.Certificate{*cert}
+			if _, err := v.ValidateReferences(); err != nil {
+				t.Fatalf("ValidateReferences (%s): %v", tc.name, err)
+			}
+		})
+	}
+
+	t.Run("multi-signature escaped CR in text", func(t *testing.T) {
+		dualTpl := strings.Replace(buildDualSignedSAMLResponse(certB64), "alice@example.com", "alice&#xD;&#xA;example.com", 1)
+		ms, err := NewSigner(dualTpl)
+		if err != nil {
+			t.Fatalf("NewSigner (dual CR): %v", err)
+		}
+		dualOut, err := ms.SignAll(key)
+		if err != nil {
+			t.Fatalf("SignAll (dual CR): %v", err)
+		}
+		mv, err := NewValidator(dualOut)
+		if err != nil {
+			t.Fatalf("NewValidator (dual CR): %v", err)
+		}
+		mv.Certificates = []x509.Certificate{*cert}
+		refs, err := mv.ValidateAllReferences()
+		if err != nil {
+			t.Fatalf("ValidateAllReferences (dual CR): %v", err)
+		}
+		if len(refs) != 2 {
+			t.Fatalf("got %d refs, want 2", len(refs))
+		}
+	})
+}
+
+func TestMultiSignature_SignAllRejectsNonDSigOnlySignature(t *testing.T) {
+	key, _, certB64 := generateTestCertAndKey(t, "non-dsig-only")
+	nonDSig := strings.Replace(
+		signatureTemplate("r", certB64),
+		`xmlns:ds="http://www.w3.org/2000/09/xmldsig#"`,
+		`xmlns:ds="urn:business"`,
+		1,
+	)
+	nonDSig = strings.Replace(nonDSig, "<ds:SignatureValue></ds:SignatureValue>", "<ds:SignatureValue>keep</ds:SignatureValue>", 1)
+	tpl := `<Doc ID="r">` + nonDSig + `<Data>hello</Data></Doc>`
+
+	signer, err := NewSigner(tpl)
 	if err != nil {
 		t.Fatalf("NewSigner: %v", err)
 	}
-	out, err := s.Sign(key)
-	if err != nil {
-		t.Fatalf("Sign: %v", err)
-	}
-	v, err := NewValidator(out)
-	if err != nil {
-		t.Fatalf("NewValidator: %v", err)
-	}
-	v.Certificates = []x509.Certificate{*cert}
-	if _, err := v.ValidateReferences(); err != nil {
-		t.Fatalf("ValidateReferences (single CR): %v", err)
-	}
-
-	// Multi-signature
-	dualTpl := strings.Replace(buildDualSignedSAMLResponse(certB64), "alice@example.com", "alice&#xD;&#xA;example.com", 1)
-	ms, err := NewSigner(dualTpl)
-	if err != nil {
-		t.Fatalf("NewSigner (dual CR): %v", err)
-	}
-	dualOut, err := ms.SignAll(key)
-	if err != nil {
-		t.Fatalf("SignAll (dual CR): %v", err)
-	}
-	mv, err := NewValidator(dualOut)
-	if err != nil {
-		t.Fatalf("NewValidator (dual CR): %v", err)
-	}
-	mv.Certificates = []x509.Certificate{*cert}
-	refs, err := mv.ValidateAllReferences()
-	if err != nil {
-		t.Fatalf("ValidateAllReferences (dual CR): %v", err)
-	}
-	if len(refs) != 2 {
-		t.Fatalf("got %d refs, want 2", len(refs))
+	if _, err := signer.SignAll(key); err == nil {
+		t.Fatal("expected error when no XML-DSig Signature element exists, got nil")
+	} else if !strings.Contains(err.Error(), "XML-DSig") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -799,6 +864,80 @@ func TestMultiSignature_ReferenceToSiblingMutableAndImmutableElements(t *testing
 			1,
 		)
 		tpl := `<root>` + sigA + sigB + `</root>`
+
+		signer, err := NewSigner(tpl)
+		if err != nil {
+			t.Fatalf("NewSigner: %v", err)
+		}
+		signed, err := signer.SignAll(priv)
+		if err != nil {
+			t.Fatalf("SignAll: %v", err)
+		}
+		validator, err := NewValidator(signed)
+		if err != nil {
+			t.Fatalf("NewValidator: %v", err)
+		}
+		validator.Certificates = []x509.Certificate{*cert}
+		refs, err := validator.ValidateAllReferences()
+		if err != nil {
+			t.Fatalf("ValidateAllReferences: %v", err)
+		}
+		if len(refs) != 2 {
+			t.Fatalf("got %d refs, want 2", len(refs))
+		}
+	})
+
+	t.Run("mutual references to sibling SignatureMethod avoid false cycle", func(t *testing.T) {
+		sigA := strings.Replace(
+			strings.Replace(signatureTemplate("smb", certB64), `<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>`, ``, 1),
+			`<ds:SignatureMethod `,
+			`<ds:SignatureMethod Id="sma" `,
+			1,
+		)
+		sigB := strings.Replace(
+			strings.Replace(signatureTemplate("sma", certB64), `<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>`, ``, 1),
+			`<ds:SignatureMethod `,
+			`<ds:SignatureMethod Id="smb" `,
+			1,
+		)
+		tpl := `<root>` + sigA + sigB + `</root>`
+
+		signer, err := NewSigner(tpl)
+		if err != nil {
+			t.Fatalf("NewSigner: %v", err)
+		}
+		signed, err := signer.SignAll(priv)
+		if err != nil {
+			t.Fatalf("SignAll: %v", err)
+		}
+		validator, err := NewValidator(signed)
+		if err != nil {
+			t.Fatalf("NewValidator: %v", err)
+		}
+		validator.Certificates = []x509.Certificate{*cert}
+		refs, err := validator.ValidateAllReferences()
+		if err != nil {
+			t.Fatalf("ValidateAllReferences: %v", err)
+		}
+		if len(refs) != 2 {
+			t.Fatalf("got %d refs, want 2", len(refs))
+		}
+	})
+
+	t.Run("reference to sibling SignedInfo orders target first", func(t *testing.T) {
+		sigA := strings.Replace(
+			signatureTemplate("sib", certB64),
+			`<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>`,
+			``,
+			1,
+		)
+		sigB := strings.Replace(
+			signatureTemplate("payload", certB64),
+			`<ds:SignedInfo>`,
+			`<ds:SignedInfo Id="sib">`,
+			1,
+		)
+		tpl := `<root>` + sigA + `<payload Id="payload">` + sigB + `<data>hello</data></payload></root>`
 
 		signer, err := NewSigner(tpl)
 		if err != nil {

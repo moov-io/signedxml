@@ -106,7 +106,7 @@ func (s *Signer) SignAll(privateKey crypto.Signer) (string, error) {
 
 	sigs := s.envelopedSignatures()
 	if len(sigs) == 0 {
-		return s.Sign(privateKey)
+		return "", errors.New("signedxml: unable to find an enveloped XML-DSig Signature element")
 	}
 	defer func() {
 		s.signature = nil
@@ -130,19 +130,21 @@ func (s *Signer) SignAll(privateKey crypto.Signer) (string, error) {
 }
 
 func (s *Signer) writeSigned() (string, error) {
-	xml, err := s.xml.WriteToString()
-	if err != nil {
-		return "", err
-	}
-	// Escape raw carriage returns so XML parsers preserve CR characters that
-	// were included in canonicalized digests as &#xD;.
-	return strings.ReplaceAll(xml, "\r", "&#xD;"), nil
+	// Write CR in text and attributes as &#xD;, as in the canonicalized digests.
+	// Comments and processing instructions have no character references.
+	settings := s.xml.WriteSettings
+	defer func() { s.xml.WriteSettings = settings }()
+	s.xml.WriteSettings.CanonicalText = true
+	s.xml.WriteSettings.CanonicalAttrVal = true
+	return s.xml.WriteToString()
 }
 
 // targetMutatedBySigning reports whether signing sig changes any content
 // covered by target. It returns true when target contains sig, or when target
-// overlaps sig's SignedInfo or SignatureValue subtree. Unchanged descendants
-// such as KeyInfo or Object do not create dependencies.
+// overlaps any DigestValue or SignatureValue written during signing (including
+// ancestors such as SignedInfo or Reference). Unchanged descendants such as
+// SignatureMethod, CanonicalizationMethod, Transforms, KeyInfo, or Object do
+// not create dependencies.
 func targetMutatedBySigning(target, sig *etree.Element) bool {
 	if isAncestorOrSelf(target, sig) {
 		return true
@@ -150,9 +152,14 @@ func targetMutatedBySigning(target, sig *etree.Element) bool {
 	if !isAncestorOrSelf(sig, target) {
 		return false
 	}
-	for _, tag := range []string{"SignedInfo", "SignatureValue"} {
-		if el := sig.SelectElement(tag); el != nil {
-			if isAncestorOrSelf(target, el) || isAncestorOrSelf(el, target) {
+	if sv := sig.SelectElement("SignatureValue"); sv != nil {
+		if isAncestorOrSelf(target, sv) || isAncestorOrSelf(sv, target) {
+			return true
+		}
+	}
+	if signedInfo := sig.SelectElement("SignedInfo"); signedInfo != nil {
+		for _, dv := range signedInfo.FindElements("./Reference/DigestValue") {
+			if isAncestorOrSelf(target, dv) || isAncestorOrSelf(dv, target) {
 				return true
 			}
 		}
