@@ -1,4 +1,16 @@
-## Unreleased
+## v1.4.9 (Released 2026-12-29)
+
+BUILD
+
+- Update github.com/russellhaering/goxmldsig to v1.6.2 ([#184](https://github.com/moov-io/signedxml/pull/184)).
+
+## v1.4.8 (Released 2026-12-24)
+
+BUILD
+
+- Update github.com/sirosfoundation/go-cryptoutil to v0.15.0 ([#183](https://github.com/moov-io/signedxml/pull/183)).
+
+## v1.4.7 (Released 2026-12-17)
 
 BEHAVIOR CHANGES
 
