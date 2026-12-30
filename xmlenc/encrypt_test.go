@@ -198,10 +198,13 @@ func TestEncryptElementInPlace(t *testing.T) {
 	header := root.CreateElement("Header")
 	header.SetText("Public header")
 	body := root.CreateElement("Body")
+	body.CreateElement("Meta")
 	secret := body.CreateElement("Secret")
 	secret.SetText("Confidential")
+	body.CreateElement("Trailer")
 	footer := root.CreateElement("Footer")
 	footer.SetText("Public footer")
+	doc.Indent(2)
 
 	// Encrypt the Secret element in place
 	keyWrapper := &MockKeyWrapper{}
@@ -225,6 +228,14 @@ func TestEncryptElementInPlace(t *testing.T) {
 	}
 	if !strings.Contains(xmlStr, "Public footer") {
 		t.Error("footer should still be visible")
+	}
+
+	var tags []string
+	for _, child := range body.ChildElements() {
+		tags = append(tags, child.Tag)
+	}
+	if got, want := strings.Join(tags, ","), "Meta,EncryptedData,Trailer"; got != want {
+		t.Errorf("body children = %s, want %s", got, want)
 	}
 
 	t.Logf("Document after encryption:\n%s", xmlStr)
@@ -255,8 +266,11 @@ func TestDecryptElementInPlace(t *testing.T) {
 	root := doc.CreateElement("root")
 	doc.SetRoot(root)
 
+	root.CreateElement("Before")
 	elem := root.CreateElement("Data")
 	elem.SetText("Hello, World!")
+	root.CreateElement("After")
+	doc.Indent(2)
 
 	recipientPrivate, _ := GenerateX25519KeyPair()
 	recipientPublic := recipientPrivate.PublicKey()
@@ -269,9 +283,10 @@ func TestDecryptElementInPlace(t *testing.T) {
 	ed, _ := encryptor.EncryptElement(elem)
 
 	// Replace elem with ed
+	index := elem.Index()
 	root.RemoveChild(elem)
 	edElem := ed.ToElement()
-	root.AddChild(edElem)
+	root.InsertChildAt(index, edElem)
 
 	// Decrypt in place
 	ephemeralPubBytes := ed.KeyInfo.EncryptedKey.KeyInfo.AgreementMethod.OriginatorKeyInfo.KeyValue.ECKeyValue.PublicKey
@@ -284,10 +299,13 @@ func TestDecryptElementInPlace(t *testing.T) {
 	}
 
 	// Check
-	if len(root.ChildElements()) != 1 {
-		t.Fatalf("expected 1 child, got %d", len(root.ChildElements()))
+	if len(root.ChildElements()) != 3 {
+		t.Fatalf("expected 3 children, got %d", len(root.ChildElements()))
 	}
-	decryptedElem := root.ChildElements()[0]
+	if root.ChildElements()[0].Tag != "Before" || root.ChildElements()[2].Tag != "After" {
+		t.Fatalf("expected Before, Data, After, got %s, %s, %s", root.ChildElements()[0].Tag, root.ChildElements()[1].Tag, root.ChildElements()[2].Tag)
+	}
+	decryptedElem := root.ChildElements()[1]
 	if decryptedElem.Tag != "Data" {
 		t.Fatalf("expected Data, got %s", decryptedElem.Tag)
 	}

@@ -230,7 +230,7 @@ func EncryptElementInPlace(elem *etree.Element, encryptor *Encryptor) error {
 
 	// Find the position of the element
 	index := -1
-	for i, child := range parent.ChildElements() {
+	for i, child := range parent.Child {
 		if child == elem {
 			index = i
 			break
@@ -268,7 +268,7 @@ func DecryptElementInPlace(edElem *etree.Element, decryptor *Decryptor) error {
 
 	// Find the position
 	index := -1
-	for i, child := range parent.ChildElements() {
+	for i, child := range parent.Child {
 		if child == edElem {
 			index = i
 			break
