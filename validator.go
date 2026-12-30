@@ -217,7 +217,7 @@ func (v *Validator) validateReferences() (referenced []*etree.Document, err erro
 		if digestValueElement == nil {
 			return nil, fmt.Errorf("signedxml [%s]: unable to find DigestValue", refUri)
 		}
-		digestValue := digestValueElement.Text()
+		digestValue := strings.Join(strings.Fields(digestValueElement.Text()), "")
 
 		if calculatedValue != digestValue {
 			return nil, fmt.Errorf("signedxml [%s]: Calculated digest (%s) does not match the"+

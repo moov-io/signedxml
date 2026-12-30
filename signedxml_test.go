@@ -269,6 +269,52 @@ func TestValidate(t *testing.T) {
 				So(len(refs), ShouldEqual, 1)
 			})
 		})
+
+		spreadCases := map[string]struct{ digest, signature bool }{
+			"(DigestValue)":                    {digest: true},
+			"(SignatureValue)":                 {signature: true},
+			"(DigestValue and SignatureValue)": {digest: true, signature: true},
+		}
+		for description, spread := range spreadCases {
+			Convey("When Validate is called with whitespace in the base64 values "+description, func() {
+				key, cert := loadTestRSAKey(t)
+				xmlBytes, _ := os.ReadFile("./testdata/nosignature.xml")
+				signer, _ := NewSigner(string(xmlBytes))
+				signed, err := signer.Sign(key)
+				So(err, ShouldBeNil)
+
+				doc := etree.NewDocument()
+				So(doc.ReadFromString(signed), ShouldBeNil)
+				spreadText := func(el *etree.Element) {
+					text := el.Text()
+					el.SetText("\n    " + text[:20] + "\n    " + text[20:] + "\n  ")
+				}
+				if spread.digest {
+					spreadText(doc.FindElement("//DigestValue"))
+					resigner, _ := NewSignerFromDoc(doc)
+					resigner.privateKey = key
+					So(resigner.parseEnvelopedSignature(), ShouldBeNil)
+					So(resigner.parseSignedInfo(), ShouldBeNil)
+					So(resigner.parseSigAlgorithm(), ShouldBeNil)
+					So(resigner.parseCanonAlgorithm(), ShouldBeNil)
+					So(resigner.setSignature(), ShouldBeNil)
+				}
+				if spread.signature {
+					spreadText(doc.FindElement("//SignatureValue"))
+				}
+				spreadXML, err := doc.WriteToString()
+				So(err, ShouldBeNil)
+
+				validator, err := NewValidator(spreadXML)
+				So(err, ShouldBeNil)
+				validator.Certificates = append(validator.Certificates, cert)
+				refs, err := validator.ValidateReferences()
+				Convey("Then no error occurs", func() {
+					So(err, ShouldBeNil)
+					So(len(refs), ShouldEqual, 1)
+				})
+			})
+		}
 	})
 
 	Convey("Given invalid signed XML", t, func() {
