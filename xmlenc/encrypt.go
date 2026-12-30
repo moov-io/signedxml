@@ -1,6 +1,7 @@
 package xmlenc
 
 import (
+	"bytes"
 	"crypto/rand"
 	"fmt"
 
@@ -61,11 +62,12 @@ func (e *Encryptor) encrypt(elem *etree.Element, encType string) (*EncryptedData
 		plaintext, err = doc.WriteToBytes()
 	} else {
 		// For content encryption, serialize child elements
-		doc := etree.NewDocument()
-		for _, child := range elem.ChildElements() {
-			doc.AddChild(child.Copy())
+		var buf bytes.Buffer
+		var settings etree.WriteSettings
+		for _, child := range elem.Child {
+			child.WriteTo(&buf, &settings)
 		}
-		plaintext, err = doc.WriteToBytes()
+		plaintext = buf.Bytes()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to serialize element: %w", err)
