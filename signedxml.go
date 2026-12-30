@@ -192,7 +192,7 @@ func (s *signatureData) parseSigValue() error {
 	s.sigValue = ""
 	sigValueElement := s.signature.SelectElement("SignatureValue")
 	if sigValueElement != nil {
-		s.sigValue = sigValueElement.Text()
+		s.sigValue = strings.Join(strings.Fields(sigValueElement.Text()), "")
 		return nil
 	}
 	return errors.New("signedxml: unable to find SignatureValue")
