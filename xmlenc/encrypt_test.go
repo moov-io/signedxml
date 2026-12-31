@@ -191,6 +191,47 @@ func TestEncryptDecryptCBC(t *testing.T) {
 	}
 }
 
+func TestEncryptContent(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"text only", `<p>only text</p>`, `only text`},
+		{"child elements", `<p><a/><b>x</b></p>`, `<a/><b>x</b>`},
+		{"mixed content", `<p>hello <i>there</i> world</p>`, `hello <i>there</i> world`},
+		{"escaped text", `<p>a &amp; b &lt; c</p>`, `a &amp; b &lt; c`},
+		{"comment", `<p>a<!-- note --><b/></p>`, `a<!-- note --><b/>`},
+		{"empty", `<p/>`, ``},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := etree.NewDocument()
+			if err := doc.ReadFromString(tc.input); err != nil {
+				t.Fatal(err)
+			}
+
+			keyWrapper := &MockKeyWrapper{}
+			ed, err := NewEncryptor(AlgorithmAES128GCM, keyWrapper).EncryptContent(doc.Root())
+			if err != nil {
+				t.Fatalf("encryption failed: %v", err)
+			}
+			if ed.Type != TypeContent {
+				t.Errorf("wrong type: %s", ed.Type)
+			}
+
+			plaintext, err := NewDecryptor(keyWrapper).DecryptEncryptedData(ed)
+			if err != nil {
+				t.Fatalf("decryption failed: %v", err)
+			}
+			if string(plaintext) != tc.want {
+				t.Errorf("plaintext = %q, want %q", plaintext, tc.want)
+			}
+		})
+	}
+}
+
 func TestEncryptElementInPlace(t *testing.T) {
 	// Create test document
 	doc := etree.NewDocument()
