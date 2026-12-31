@@ -189,34 +189,29 @@ func (s *signatureData) parseSignedInfo() error {
 		return errors.New("signedxml: unable to find SignedInfo element")
 	}
 
-	// move the Signature level namespace down to SignedInfo so that the signature
-	// value will match up, while preserving existing attributes
-	if s.signedInfo.Space != "" {
-		attr := s.signature.SelectAttr(s.signedInfo.Space)
-		if attr != nil && !hasExactAttr(s.signedInfo, "xmlns", s.signedInfo.Space) {
-			// Prepend the namespace attribute while keeping existing attributes
-			existingAttrs := s.signedInfo.Attr
-			s.signedInfo.Attr = append([]etree.Attr{*attr}, existingAttrs...)
+	// Materialize the namespace used by SignedInfo without changing its
+	// meaning. A nearer declaration can shadow the prefix on the root.
+	prefix := s.signedInfo.Space
+	if prefix == "" {
+		if attr := s.signature.SelectAttr("xmlns"); attr != nil && !hasExactAttr(s.signedInfo, "", "xmlns") {
+			s.signedInfo.Attr = append([]etree.Attr{*attr}, s.signedInfo.Attr...)
 		}
-	} else {
-		attr := s.signature.SelectAttr("xmlns")
-		if attr != nil && !hasExactAttr(s.signedInfo, "", "xmlns") {
-			// Prepend the namespace attribute while keeping existing attributes
-			existingAttrs := s.signedInfo.Attr
-			s.signedInfo.Attr = append([]etree.Attr{*attr}, existingAttrs...)
-		}
+		return nil
+	}
+	if hasExactAttr(s.signedInfo, "xmlns", prefix) {
+		return nil
 	}
 
-	// Copy SignedInfo xmlns: into itself if it does not exist and is defined as a root attribute
-	root := s.xml.Root()
-
-	if root != nil {
-		sigNS := root.SelectAttr("xmlns:" + s.signedInfo.Space)
-		if sigNS != nil {
-			if s.signedInfo.SelectAttr("xmlns:"+s.signedInfo.Space) == nil {
-				s.signedInfo.CreateAttr("xmlns:"+s.signedInfo.Space, sigNS.Value)
-			}
+	name := "xmlns:" + prefix
+	uri := s.signedInfo.NamespaceURI()
+	if uri == "" && s.explicitSignature {
+		// SetSignature parses a separate fragment, outside the document tree.
+		if root := s.xml.Root(); root != nil {
+			uri = root.SelectAttrValue(name, "")
 		}
+	}
+	if uri != "" {
+		s.signedInfo.CreateAttr(name, uri)
 	}
 
 	return nil

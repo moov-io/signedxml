@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/beevik/etree"
+	"github.com/stretchr/testify/require"
 )
 
 func generateTestCertAndKey(t *testing.T, cn string) (*rsa.PrivateKey, *x509.Certificate, string) {
@@ -812,6 +813,60 @@ func TestMultiSignature_ConsecutiveEnvelopedTransforms(t *testing.T) {
 
 func TestMultiSignature_ReferenceToSiblingMutableAndImmutableElements(t *testing.T) {
 	priv, cert, certB64 := generateTestCertAndKey(t, "multi-sig-sibling-inner")
+
+	// The bundle, not the document root, declares the ds prefix used by
+	// both signatures. Referencing a method must work in either order.
+	const ns = "http://www.w3.org/2000/09/xmldsig#"
+	inherited := func(id string) string {
+		sig := strings.Replace(signatureTemplate(id, certB64), ` xmlns:ds="`+ns+`"`, "", 1)
+		return strings.Replace(sig, `<ds:Transform Algorithm="`+ns+`enveloped-signature"/>`, "", 1)
+	}
+	referrer := inherited("method")
+	target := strings.Replace(inherited("payload"), "<ds:SignatureMethod ", `<ds:SignatureMethod ID="method" `, 1)
+	for _, tc := range []struct{ name, signatures string }{
+		{"inherited prefix with reference first", referrer + target},
+		{"inherited prefix with target first", target + referrer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			xml := `<root xmlns:ds="urn:document"><bundle xmlns:ds="` + ns + `">` +
+				`<payload ID="payload">hello</payload>` + tc.signatures + `</bundle></root>`
+			signer, err := NewSigner(xml)
+			require.NoError(t, err)
+			signed, err := signer.SignAll(priv)
+			require.NoError(t, err)
+
+			doc := etree.NewDocument()
+			require.NoError(t, doc.ReadFromString(signed))
+			methods := doc.FindElements("//SignatureMethod")
+			require.Len(t, methods, 2)
+			for _, method := range methods {
+				require.Equal(t, ns, method.NamespaceURI())
+			}
+			validator, err := NewValidator(signed)
+			require.NoError(t, err)
+			validator.Certificates = []x509.Certificate{*cert}
+			refs, err := validator.ValidateAllReferences()
+			require.NoError(t, err)
+			require.Len(t, refs, 2)
+		})
+	}
+
+	t.Run("explicit signature uses the document prefix without signing its siblings", func(t *testing.T) {
+		xml := `<root xmlns:ds="` + ns + `"><payload ID="payload">hello</payload>` +
+			signatureTemplate("payload", certB64) + `</root>`
+		signer, err := NewSigner(xml)
+		require.NoError(t, err)
+		require.NoError(t, signer.SetSignature(inherited("payload")))
+		_, err = signer.SignAll(priv)
+		require.NoError(t, err)
+		require.Equal(t, ns, signer.signedInfo.NamespaceURI())
+		selected := signer.signature.SelectElement("SignatureValue")
+		untouched := signer.xml.FindElement("//SignatureValue")
+		require.NotNil(t, selected)
+		require.NotNil(t, untouched)
+		require.NotEmpty(t, selected.Text())
+		require.Empty(t, untouched.Text())
+	})
 
 	t.Run("reference to sibling SignatureValue orders target first", func(t *testing.T) {
 		sigA := strings.Replace(
