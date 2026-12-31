@@ -1,3 +1,10 @@
+## v1.4.10 (Released 2026-12-31)
+
+BUG FIXES
+
+- Keep the position of the element when xmlenc.EncryptElementInPlace or xmlenc.DecryptElementInPlace replaces it ([#188](https://github.com/moov-io/signedxml/pull/188)).
+- Ignore whitespace in SignatureValue and DigestValue when validating signatures ([#190](https://github.com/moov-io/signedxml/pull/190)).
+
 ## v1.4.9 (Released 2026-12-29)
 
 BUILD
