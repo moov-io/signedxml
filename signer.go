@@ -200,8 +200,14 @@ func (s *Signer) orderSignaturesByDependency(sigs []*etree.Element) ([]*etree.El
 			if err != nil {
 				return nil, err
 			}
+			// An enveloped reference excludes this signature's entire subtree.
+			// A countersignature inside its Object can depend on this SignatureValue,
+			// but the outer reference does not depend on the countersignature.
+			transforms := ref.SelectElement("Transforms")
+			excludesSelf := transforms != nil && isAncestorOrSelf(target, sig) &&
+				hasLaterDefaultEnveloped(transforms.SelectElements("Transform"))
 			for b, other := range sigs {
-				if b == a {
+				if b == a || (excludesSelf && isAncestorOrSelf(sig, other)) {
 					continue
 				}
 				if targetMutatedBySigning(target, other) {

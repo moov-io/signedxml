@@ -411,6 +411,31 @@ func TestMultiSignature_SameDepthDependencyOrdering(t *testing.T) {
 	}
 }
 
+func TestMultiSignature_NestedCountersignature(t *testing.T) {
+	priv, cert, certB64 := generateTestCertAndKey(t, "counter-signature")
+	counter := strings.Replace(signatureTemplate("outer-value", certB64),
+		`<ds:Transform Algorithm="`+envelopedSignatureAlgorithmURI+`"/>`, "", 1)
+	outer := strings.Replace(signatureTemplate("doc", certB64),
+		"<ds:SignatureValue>", `<ds:SignatureValue Id="outer-value">`, 1)
+	outer = strings.Replace(outer, "</ds:Signature>",
+		"<ds:Object>"+counter+"</ds:Object></ds:Signature>", 1)
+
+	signer, err := NewSigner(`<doc ID="doc"><data>hello</data>` + outer + `</doc>`)
+	require.NoError(t, err)
+	signed, err := signer.SignAll(priv)
+	require.NoError(t, err)
+
+	validator, err := NewValidator(signed)
+	require.NoError(t, err)
+	validator.Certificates = []x509.Certificate{*cert}
+	results, err := validator.ValidateAllSignatures()
+	require.NoError(t, err)
+	require.Len(t, results, 2)
+	for _, result := range results {
+		require.Len(t, result.References, 1)
+	}
+}
+
 func TestMultiSignature_CyclicDependencyRejected(t *testing.T) {
 	priv, _, certB64 := generateTestCertAndKey(t, "multi-sig-cycle")
 	template := fmt.Sprintf(
