@@ -3,8 +3,10 @@ package signedxml
 
 import (
 	"crypto"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -13,6 +15,14 @@ import (
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
 )
+
+// envelopedSignatureAlgorithmURI is the XML DSig transform URI for removing
+// the enclosing Signature element before computing a reference digest.
+const envelopedSignatureAlgorithmURI = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
+
+// envelopedSignatureMarkerAttr temporarily tags the current Signature element
+// inside a copied document when a transform runs before enveloped-signature.
+const envelopedSignatureMarkerAttr = "signedxml-enveloped-target"
 
 // maxReferences caps SignedInfo Reference elements processed during
 // validation and signing. Legitimate SAML/WS-Federation and XAdES
@@ -116,14 +126,15 @@ var rsaPSSHashAlgorithms = map[x509.SignatureAlgorithm]crypto.Hash{
 
 // signatureData provides options for verifying a signed XML document
 type signatureData struct {
-	xml            *etree.Document
-	signature      *etree.Element
-	signedInfo     *etree.Element
-	sigValue       string
-	sigAlgorithm   x509.SignatureAlgorithm
-	canonAlgorithm CanonicalizationAlgorithm
-	canonTransform string // InclusiveNamespaces or other transform content from CanonicalizationMethod
-	refIDAttribute string
+	xml               *etree.Document
+	signature         *etree.Element
+	explicitSignature bool
+	signedInfo        *etree.Element
+	sigValue          string
+	sigAlgorithm      x509.SignatureAlgorithm
+	canonAlgorithm    CanonicalizationAlgorithm
+	canonTransform    string // InclusiveNamespaces or other transform content from CanonicalizationMethod
+	refIDAttribute    string
 }
 
 // SetSignature can be used to assign an external signature for the XML doc
@@ -132,11 +143,34 @@ func (s *signatureData) SetSignature(sig string) error {
 	doc := etree.NewDocument()
 	doc.ReadSettings.PreserveCData = true
 	err := doc.ReadFromString(sig)
+	if err != nil {
+		s.signature = nil
+		s.explicitSignature = false
+		return err
+	}
 	s.signature = doc.Root()
-	return err
+	s.explicitSignature = s.signature != nil
+	return nil
+}
+
+func (s *signatureData) envelopedSignatures() []*etree.Element {
+	if s.xml == nil {
+		return nil
+	}
+	var sigs []*etree.Element
+	for _, sig := range s.xml.FindElements("//Signature") {
+		if sig.NamespaceURI() == dsig.Namespace {
+			sigs = append(sigs, sig)
+		}
+	}
+	return sigs
 }
 
 func (s *signatureData) parseEnvelopedSignature() error {
+	if sigs := s.envelopedSignatures(); len(sigs) > 0 {
+		s.signature = sigs[0]
+		return nil
+	}
 	sig := s.xml.FindElement("//Signature")
 	if sig != nil {
 		s.signature = sig
@@ -155,34 +189,29 @@ func (s *signatureData) parseSignedInfo() error {
 		return errors.New("signedxml: unable to find SignedInfo element")
 	}
 
-	// move the Signature level namespace down to SignedInfo so that the signature
-	// value will match up, while preserving existing attributes
-	if s.signedInfo.Space != "" {
-		attr := s.signature.SelectAttr(s.signedInfo.Space)
-		if attr != nil {
-			// Prepend the namespace attribute while keeping existing attributes
-			existingAttrs := s.signedInfo.Attr
-			s.signedInfo.Attr = append([]etree.Attr{*attr}, existingAttrs...)
+	// Materialize the namespace used by SignedInfo without changing its
+	// meaning. A nearer declaration can shadow the prefix on the root.
+	prefix := s.signedInfo.Space
+	if prefix == "" {
+		if attr := s.signature.SelectAttr("xmlns"); attr != nil && !hasExactAttr(s.signedInfo, "", "xmlns") {
+			s.signedInfo.Attr = append([]etree.Attr{*attr}, s.signedInfo.Attr...)
 		}
-	} else {
-		attr := s.signature.SelectAttr("xmlns")
-		if attr != nil {
-			// Prepend the namespace attribute while keeping existing attributes
-			existingAttrs := s.signedInfo.Attr
-			s.signedInfo.Attr = append([]etree.Attr{*attr}, existingAttrs...)
-		}
+		return nil
+	}
+	if hasExactAttr(s.signedInfo, "xmlns", prefix) {
+		return nil
 	}
 
-	// Copy SignedInfo xmlns: into itself if it does not exist and is defined as a root attribute
-	root := s.xml.Root()
-
-	if root != nil {
-		sigNS := root.SelectAttr("xmlns:" + s.signedInfo.Space)
-		if sigNS != nil {
-			if s.signedInfo.SelectAttr("xmlns:"+s.signedInfo.Space) == nil {
-				s.signedInfo.CreateAttr("xmlns:"+s.signedInfo.Space, sigNS.Value)
-			}
+	name := "xmlns:" + prefix
+	uri := s.signedInfo.NamespaceURI()
+	if uri == "" && s.explicitSignature {
+		// SetSignature parses a separate fragment, outside the document tree.
+		if root := s.xml.Root(); root != nil {
+			uri = root.SelectAttrValue(name, "")
 		}
+	}
+	if uri != "" {
+		s.signedInfo.CreateAttr(name, uri)
 	}
 
 	return nil
@@ -285,24 +314,162 @@ func cloneIfSame(orig, doc *etree.Document) *etree.Document {
 	return doc
 }
 
+func elementIndexPath(root, target *etree.Element) ([]int, bool) {
+	if root == nil || target == nil {
+		return nil, false
+	}
+	var rev []int
+	for cur := target; cur != root; {
+		parent := cur.Parent()
+		if parent == nil {
+			return nil, false
+		}
+		idx := -1
+		for i, child := range parent.ChildElements() {
+			if child == cur {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return nil, false
+		}
+		rev = append(rev, idx)
+		cur = parent
+	}
+	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
+		rev[i], rev[j] = rev[j], rev[i]
+	}
+	return rev, true
+}
+
+func elementByIndexPath(root *etree.Element, path []int) *etree.Element {
+	cur := root
+	for _, idx := range path {
+		if cur == nil {
+			return nil
+		}
+		children := cur.ChildElements()
+		if idx < 0 || idx >= len(children) {
+			return nil
+		}
+		cur = children[idx]
+	}
+	return cur
+}
+
+func elementDepth(el *etree.Element) int {
+	depth := 0
+	for cur := el.Parent(); cur != nil; cur = cur.Parent() {
+		depth++
+	}
+	return depth
+}
+
+func isAncestorOrSelf(ancestor, node *etree.Element) bool {
+	if ancestor == nil || node == nil {
+		return false
+	}
+	for cur := node; cur != nil; cur = cur.Parent() {
+		if cur == ancestor {
+			return true
+		}
+	}
+	return false
+}
+
+func isDefaultEnvelopedSignature(algo CanonicalizationAlgorithm) bool {
+	switch a := algo.(type) {
+	case EnvelopedSignature:
+		return true
+	case *EnvelopedSignature:
+		return a != nil
+	default:
+		return false
+	}
+}
+
+func hasLaterDefaultEnveloped(transforms []*etree.Element) bool {
+	for _, transform := range transforms {
+		if transform.SelectAttrValue("Algorithm", "") == envelopedSignatureAlgorithmURI &&
+			isDefaultEnvelopedSignature(CanonicalizationAlgorithms[envelopedSignatureAlgorithmURI]) {
+			return true
+		}
+	}
+	return false
+}
+
+func randomMarkerToken() (string, error) {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf[:]), nil
+}
+
+func removeAttrFromTree(root *etree.Element, attrKey, attrVal string) {
+	if root == nil || attrVal == "" {
+		return
+	}
+	if attr := root.SelectAttr(attrKey); attr != nil && attr.Value == attrVal {
+		root.RemoveAttr(attrKey)
+	}
+	for _, child := range root.ChildElements() {
+		removeAttrFromTree(child, attrKey, attrVal)
+	}
+}
+
 func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Document, error) {
 	doc := s.xml
 	if referenceRequiresDocumentCopy(ref) {
 		doc = s.xml.Copy()
 	}
 
+	var sigPath []int
+	var hasSigPath bool
+	if s.signature != nil && s.xml != nil && s.xml.Root() != nil {
+		sigPath, hasSigPath = elementIndexPath(s.xml.Root(), s.signature)
+	}
+	treeIntact := true
+
 	var transforms []*etree.Element
 	if t := ref.SelectElement("Transforms"); t != nil {
 		transforms = t.SelectElements("Transform")
 	}
 
+	var markerToken string
+	var sigInsideRef bool
+	if hasSigPath && len(transforms) > 1 && hasLaterDefaultEnveloped(transforms[1:]) {
+		if origRef, err := s.findReferencedElement(ref, s.xml); err == nil {
+			sigInsideRef = isAncestorOrSelf(origRef, s.signature)
+		}
+		if sigInCopy := elementByIndexPath(doc.Root(), sigPath); sigInCopy != nil {
+			token, err := randomMarkerToken()
+			if err != nil {
+				return "", nil, err
+			}
+			markerToken = token
+			sigInCopy.CreateAttr(envelopedSignatureMarkerAttr, markerToken)
+			defer func() {
+				if doc != nil && markerToken != "" {
+					removeAttrFromTree(doc.Root(), envelopedSignatureMarkerAttr, markerToken)
+				}
+			}()
+		}
+	}
+
 	sawC14N := false
+	removedCurrent := false
 	for i, transform := range transforms {
-		if strings.Contains(transform.SelectAttrValue("Algorithm", ""), "c14n") {
+		algo := transform.SelectAttrValue("Algorithm", "")
+		if strings.Contains(algo, "c14n") {
 			if sawC14N {
 				return "", nil, fmt.Errorf("signedxml: multiple canonicalization transforms are not supported")
 			}
 			sawC14N = true
+			if markerToken != "" && !hasLaterDefaultEnveloped(transforms[i+1:]) {
+				removeAttrFromTree(doc.Root(), envelopedSignatureMarkerAttr, markerToken)
+			}
 			canonicalXML, err := s.canonicalizeReferencedElement(ref, doc, transform)
 			if err != nil {
 				return "", nil, err
@@ -317,15 +484,49 @@ func (s *signatureData) digestReference(ref *etree.Element) (string, *etree.Docu
 				return "", nil, err
 			}
 			doc = next
+			treeIntact = false
 			continue
+		}
+		// Remove only the signature currently being processed so sibling and
+		// nested Signature elements remain covered (W3C XML-DSig 6.6.4).
+		if algo == envelopedSignatureAlgorithmURI && hasSigPath && isDefaultEnvelopedSignature(CanonicalizationAlgorithms[algo]) {
+			if removedCurrent {
+				continue
+			}
+			if treeIntact {
+				sigInDoc := elementByIndexPath(doc.Root(), sigPath)
+				if sigInDoc != nil && sigInDoc.Parent() != nil {
+					sigInDoc.Parent().RemoveChild(sigInDoc)
+					removedCurrent = true
+				}
+				treeIntact = false
+				continue
+			}
+			if markerToken != "" {
+				if sigInDoc := findElementByAttr(doc.Root(), envelopedSignatureMarkerAttr, markerToken); sigInDoc != nil {
+					if sigInDoc.Parent() != nil {
+						sigInDoc.Parent().RemoveChild(sigInDoc)
+					}
+					removedCurrent = true
+					continue
+				}
+				if !sigInsideRef || doc.FindElement("//Signature") == nil {
+					continue
+				}
+				return "", nil, errors.New("signedxml: unable to locate current signature after preceding transforms")
+			}
 		}
 		var err error
 		doc, err = processTransform(transform, doc, ALL_TRANSFORMS)
 		if err != nil {
 			return "", nil, err
 		}
+		treeIntact = false
 	}
 
+	if markerToken != "" {
+		removeAttrFromTree(doc.Root(), envelopedSignatureMarkerAttr, markerToken)
+	}
 	refElement, err := s.findReferencedElement(ref, doc)
 	if err != nil {
 		return "", nil, err

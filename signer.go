@@ -69,36 +69,196 @@ func NewSignerFromDoc(doc *etree.Document) (*Signer, error) {
 }
 
 // Sign populates the XML digest and signature based on the parameters present and privateKey given.
+// When SetSignature has not been called, Sign signs only the first enveloped Signature element
+// and leaves any other Signature elements untouched. Use SignAll to sign multiple enveloped
+// XML-DSig Signature elements in dependency order.
 // SignedInfo may contain at most 32 Reference elements.
 func (s *Signer) Sign(privateKey crypto.Signer) (string, error) {
 	s.privateKey = privateKey
 
-	if s.signature == nil {
+	if !s.explicitSignature || s.signature == nil {
 		if err := s.parseEnvelopedSignature(); err != nil {
 			return "", err
 		}
+		defer func() {
+			s.signature = nil
+		}()
 	}
-	if err := s.parseSignedInfo(); err != nil {
+	if err := s.signCurrentSignature(); err != nil {
 		return "", err
 	}
-	if err := s.parseSigAlgorithm(); err != nil {
-		return "", err
+	return s.writeSigned()
+}
+
+// SignAll populates the XML digest and signature for every enveloped Signature element in the
+// XML-DSig namespace (http://www.w3.org/2000/09/xmldsig#), including Signature elements that
+// already contain a SignatureValue. Signatures are ordered by digest dependencies (with deeper
+// elements preferred when independent) so signatures covering other signatures are computed
+// after the signatures they include.
+//
+// If an explicit signature was assigned via SetSignature, only that signature is signed.
+// SignedInfo may contain at most 32 Reference elements per signature.
+func (s *Signer) SignAll(privateKey crypto.Signer) (string, error) {
+	if s.explicitSignature && s.signature != nil {
+		return s.Sign(privateKey)
 	}
-	if err := s.parseCanonAlgorithm(); err != nil {
-		return "", err
+	s.privateKey = privateKey
+
+	sigs := s.envelopedSignatures()
+	if len(sigs) == 0 {
+		return "", errors.New("signedxml: unable to find an enveloped XML-DSig Signature element")
 	}
-	if err := s.setDigest(); err != nil {
-		return "", err
+	defer func() {
+		s.signature = nil
+	}()
+
+	ordered := sigs
+	if len(sigs) > 1 {
+		var err error
+		ordered, err = s.orderSignaturesByDependency(sigs)
+		if err != nil {
+			return "", err
+		}
 	}
-	if err := s.setSignature(); err != nil {
-		return "", err
+	for _, sig := range ordered {
+		s.signature = sig
+		if err := s.signCurrentSignature(); err != nil {
+			return "", err
+		}
+	}
+	return s.writeSigned()
+}
+
+func (s *Signer) writeSigned() (string, error) {
+	// Write CR in text and attributes as &#xD;, as in the canonicalized digests.
+	// Comments and processing instructions have no character references.
+	settings := s.xml.WriteSettings
+	defer func() { s.xml.WriteSettings = settings }()
+	s.xml.WriteSettings.CanonicalText = true
+	s.xml.WriteSettings.CanonicalAttrVal = true
+	return s.xml.WriteToString()
+}
+
+// targetMutatedBySigning reports whether signing sig changes any content
+// covered by target. It returns true when target contains sig, or when target
+// overlaps any DigestValue or SignatureValue written during signing (including
+// ancestors such as SignedInfo or Reference). Unchanged descendants such as
+// SignatureMethod, CanonicalizationMethod, Transforms, KeyInfo, or Object do
+// not create dependencies.
+func targetMutatedBySigning(target, sig *etree.Element) bool {
+	if isAncestorOrSelf(target, sig) {
+		return true
+	}
+	if !isAncestorOrSelf(sig, target) {
+		return false
+	}
+	if sv := sig.SelectElement("SignatureValue"); sv != nil {
+		if isAncestorOrSelf(target, sv) || isAncestorOrSelf(sv, target) {
+			return true
+		}
+	}
+	if signedInfo := sig.SelectElement("SignedInfo"); signedInfo != nil {
+		for _, dv := range signedInfo.FindElements("./Reference/DigestValue") {
+			if isAncestorOrSelf(target, dv) || isAncestorOrSelf(dv, target) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// orderSignaturesByDependency returns sigs ordered so that whenever sigs[a] has
+// a Reference whose target element is mutated while signing sigs[b], sigs[b] is
+// signed before sigs[a]. Independent signatures prefer greater XML depth, then
+// document order.
+func (s *Signer) orderSignaturesByDependency(sigs []*etree.Element) ([]*etree.Element, error) {
+	n := len(sigs)
+	depths := make([]int, n)
+	adj := make([][]int, n)
+	inDegree := make([]int, n)
+	edgeSeen := make([]map[int]struct{}, n)
+	for i := range edgeSeen {
+		edgeSeen[i] = make(map[int]struct{})
 	}
 
-	xml, err := s.xml.WriteToString()
-	if err != nil {
-		return "", err
+	for a, sig := range sigs {
+		depths[a] = elementDepth(sig)
+		signedInfo := sig.SelectElement("SignedInfo")
+		if signedInfo == nil {
+			return nil, errors.New("signedxml: unable to find SignedInfo element")
+		}
+		references := signedInfo.FindElements("./Reference")
+		if len(references) > maxReferences {
+			return nil, fmt.Errorf("signedxml: SignedInfo contains %d Reference elements, which exceeds the limit of %d", len(references), maxReferences)
+		}
+		for _, ref := range references {
+			uri := ref.SelectAttrValue("URI", "")
+			if strings.HasPrefix(uri, "cid:") {
+				continue
+			}
+			target, err := s.findReferencedElement(ref, s.xml)
+			if err != nil {
+				return nil, err
+			}
+			// An enveloped reference excludes this signature's entire subtree.
+			// A countersignature inside its Object can depend on this SignatureValue,
+			// but the outer reference does not depend on the countersignature.
+			transforms := ref.SelectElement("Transforms")
+			excludesSelf := transforms != nil && isAncestorOrSelf(target, sig) &&
+				hasLaterDefaultEnveloped(transforms.SelectElements("Transform"))
+			for b, other := range sigs {
+				if b == a || (excludesSelf && isAncestorOrSelf(sig, other)) {
+					continue
+				}
+				if targetMutatedBySigning(target, other) {
+					if _, exists := edgeSeen[b][a]; !exists {
+						edgeSeen[b][a] = struct{}{}
+						adj[b] = append(adj[b], a)
+						inDegree[a]++
+					}
+				}
+			}
+		}
 	}
-	return xml, nil
+
+	selected := make([]bool, n)
+	ordered := make([]*etree.Element, 0, n)
+	for len(ordered) < n {
+		best := -1
+		for i := 0; i < n; i++ {
+			if selected[i] || inDegree[i] != 0 {
+				continue
+			}
+			if best < 0 || depths[i] > depths[best] {
+				best = i
+			}
+		}
+		if best < 0 {
+			return nil, errors.New("signedxml: cyclic digest dependency between multiple Signature elements")
+		}
+		selected[best] = true
+		ordered = append(ordered, sigs[best])
+		for _, next := range adj[best] {
+			inDegree[next]--
+		}
+	}
+	return ordered, nil
+}
+
+func (s *Signer) signCurrentSignature() error {
+	if err := s.parseSignedInfo(); err != nil {
+		return err
+	}
+	if err := s.parseSigAlgorithm(); err != nil {
+		return err
+	}
+	if err := s.parseCanonAlgorithm(); err != nil {
+		return err
+	}
+	if err := s.setDigest(); err != nil {
+		return err
+	}
+	return s.setSignature()
 }
 
 // SetReferenceIDAttribute set the referenceIDAttribute
@@ -142,6 +302,11 @@ type P11SignerOpts struct {
 func (o *P11SignerOpts) HashFunc() crypto.Hash { return o.Hash }
 
 func (s *Signer) setSignature() error {
+	sigValueElement := s.signature.SelectElement("SignatureValue")
+	if sigValueElement == nil {
+		return errors.New("signedxml: unable to find SignatureValue")
+	}
+
 	canonSignedInfo, err := s.canonAlgorithm.ProcessElement(s.signedInfo, s.canonTransform)
 	if err != nil {
 		return err
@@ -202,7 +367,6 @@ func (s *Signer) setSignature() error {
 	*/
 
 	b64 := base64.StdEncoding.EncodeToString(signature)
-	sigValueElement := s.signature.SelectElement("SignatureValue")
 	sigValueElement.SetText(b64)
 
 	return nil
